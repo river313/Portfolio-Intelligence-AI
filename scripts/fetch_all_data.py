@@ -147,11 +147,11 @@ def extract_10k_excerpts(sec_summary: Dict[str, Any]) -> Dict[str, Any]:
             continue
         html_bytes = sec_get_bytes(info["url"])
         soup = BeautifulSoup(html_bytes.decode("utf-8", errors="replace"), "lxml")
-        for tag in soup(["script", "style", "table"]):
+        for tag in soup(["script", "style"]):
             tag.decompose()
         raw_text = soup.get_text("\n")
         lines = [re.sub(r"\s+", " ", ln).strip() for ln in raw_text.splitlines()]
-        clean_text = "\n".join(ln for ln in lines if len(ln) > 25)
+        clean_text = "\n".join(ln for ln in lines if len(ln) > 8)
 
         # Locate Item 1A and Item 7 sections cleanly (allow whitespace/punctuation variants)
         m_1a = list(re.finditer(r"Item\s+1A\.?\s*[-—:]?\s*Risk\s+Factors", clean_text, re.IGNORECASE))

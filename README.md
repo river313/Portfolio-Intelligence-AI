@@ -3,7 +3,7 @@
 **Student / Lead Analyst:** Elliot  
 **Course:** FIN 43900 — Applied Financial Modeling & Corporate Valuation (Fall 2026, Purdue University)  
 **Common Analysis Cutoff:** `2026-12-04`  
-**Development Stage:** Phase 2A Foundation Complete (Engines & UI scheduled in Phase 2B–2D)
+**Development Stage:** Phase 2B Deterministic Engines Complete (AI Analyst & 9-Tab UI scheduled in Phase 2C–2D)
 
 ---
 
@@ -13,18 +13,18 @@
 
 ---
 
-## 1. Repository Purpose & Scope (Phase 2A)
+## 1. Repository Purpose & Scope (Phase 2B)
 
 Portfolio Intelligence AI integrates corporate fundamental valuation and screening (`IREN-research` heritage) with institutional portfolio risk, mandate auditing, trade simulation, and macroeconomic point-in-time analysis (`Project-2` heritage) into one unified decision platform.
 
-**Phase 2A Deliverables Currently Implemented:**
-- Isolated Git repository initialized separately from `IREN-research` and `Project-2`.
-- Official capstone requirement & 400-point rubric reconciliation ([`docs/official-requirements-reconciliation.md`](docs/official-requirements-reconciliation.md)).
-- Verified provenance & SHA-256 archive of all reused legacy modules ([`docs/reused-components.md`](docs/reused-components.md) & `legacy_reused/`).
-- Honest Edition A/B baseline documentation ([`docs/edition-a-baseline.md`](docs/edition-a-baseline.md)).
-- Canonical dataclasses & 12-security capability matrix ([`core/models.py`](core/models.py), [`core/universe.py`](core/universe.py)).
-- Reproducible SEC EDGAR, FRED/ALFRED, and `yfinance` data pipeline ([`scripts/fetch_all_data.py`](scripts/fetch_all_data.py)) + audit metadata ([`docs/data-provenance.md`](docs/data-provenance.md)).
-- Phase 2A data-validation test suite ([`run_tests.py`](run_tests.py), [`tests/test_phase2a_data.py`](tests/test_phase2a_data.py)).
+**Implemented Deterministic Core (`core/`):**
+- [`core/models.py`](core/models.py) & [`core/universe.py`](core/universe.py) — Canonical dataclasses & 12-security capability matrix (`JPM` DCF refusal enforced).
+- [`core/market_data.py`](core/market_data.py) — Strict separation of actual unadjusted closing prices vs. dividend/split-adjusted historical series + ALFRED PIT macro loader.
+- [`core/sec_fundamentals.py`](core/sec_fundamentals.py) — 5-year audited SEC EDGAR XBRL screening across `IREN`, `AAPL`, `NVDA`, `MSFT`, `COST`, `JPM` with bank ratio guards.
+- [`core/corporate_dcf.py`](core/corporate_dcf.py) — Repaired 3-statement pro-forma FCFF DCF (`IREN`, `AAPL`), unlevered EBIT taxes, end-to-end CapEx propagation, Bull/Base/Bear scenarios, and sensitivity spans.
+- [`core/portfolio_engine.py`](core/portfolio_engine.py) & [`core/mandate_engine.py`](core/mandate_engine.py) — Flexible portfolio analytics, CAPM/yield forward return estimates (separate from trailing historical returns & DCF upside), configurable IPS rules, and honest look-through `UNAVAILABLE` labeling.
+- [`core/trade_simulator.py`](core/trade_simulator.py) — Primary trade simulation engine (buy, increase, reduce, sell, sell-to-buy, rebalance) with cash/share/weight sizing and strict accounting reconciliation.
+- [`core/scenario_bridge.py`](core/scenario_bridge.py) & [`core/committee_demo.py`](core/committee_demo.py) — Integrated corporate-to-portfolio downside transmission and committee demonstration harness.
 
 ---
 
@@ -37,8 +37,11 @@ Portfolio Intelligence AI integrates corporate fundamental valuation and screeni
 # 2. (Optional) Refresh local market price cache & snapshots
 & "..\Python-3.13.15\python.exe" scripts\fetch_all_data.py
 
-# 3. Run Phase 2A data & model validation suite
+# 3. Run full Phase 2B verification suite (22 tests)
 & "..\Python-3.13.15\python.exe" run_tests.py
+
+# 4. Run Phase 2B integrated engine demonstration harness
+& "..\Python-3.13.15\python.exe" scripts\demo_phase2b.py
 ```
 
 ### Environment & Credential Configuration
@@ -50,8 +53,8 @@ Copy `.env.example` to `.env` locally when configuring Purdue GenAI Studio in Ph
 
 ---
 
-## 3. Known Phase 2A Limitations
-- Full 3-statement DCF, Trade Simulator, Corporate-to-Portfolio Scenario Bridge, Guarded AI Analyst, and the 9-tab Streamlit UI are **not yet built** (scheduled for Phases 2B–2D).
-- `AAPL_10K_excerpts.json` currently captures Item 7 MD&A (9,000 chars) while `Item 1A` heading extraction returned 0 chars due to HTML layout formatting; parser refinement is logged for Phase 2C.
-- `IREN` IPO (`2021-11-17`) limits the common 12-ticker aligned price window to `2021-11-17`–`2026-12-04` (`60` complete monthly return periods).
-- Raw Yahoo Finance CSVs remain in gitignored `data/cache/prices/` to respect data-redistribution terms.
+## 3. Known Phase 2B Limitations
+- Guarded Purdue GenAI Studio analyst (`ai/`) and the 9-tab Streamlit UI (`app.py` + `ui/`) are **not yet built** (scheduled for Phases 2C–2D).
+- Pooled-ETF underlying constituent look-through weights (`SPY`, `QQQ`, `ACWI`, `LQD`) are not supplied and are explicitly flagged `UNAVAILABLE` by `mandate_engine.py`.
+- `IREN` IPO (`2021-11-17`) limits the common 12-ticker aligned price window to `2021-11-17`–`2026-12-04` (`60` complete monthly return periods through `2026-11-30`).
+- Raw Yahoo Finance CSVs remain in gitignored `data/cache/prices/` to respect data-redistribution terms; fresh clones automatically run from `data/snapshots/price_methodology_audit.json` (with historical max drawdown flagged `None` until `scripts/fetch_all_data.py` is run).

@@ -22,7 +22,7 @@ Snapshots stored locally in `data/snapshots/sec/` and `data/snapshots/disclosure
 | Ticker | CIK | Entity Name | Latest Filing | Filing Date | Period End | US-GAAP Tags | IFRS Tags | Filing Limitations / Notes |
 |---|---|---|---|---|---|---:|---:|---|
 | **IREN** | `0001878848` | IREN Limited | `10-K` | `2026-08-27` | `2026-06-30` | 368 | 202 | Transitioned from Form 20-F (IFRS) in FY24 to Form 10-K (US GAAP) in FY25–26; Item 1A (9,000 chars) & Item 7 (9,000 chars) archived. |
-| **AAPL** | `0000320193` | Apple Inc. | `10-K` | `2026-11-03` | `2026-09-26` | 512 | 0 | Item 7 MD&A (9,000 chars) archived; `Item 1A` inline heading regex returned `0` chars in HTML parser (recorded honestly; parser refinement scheduled in Phase 2C if full Item 1A text is needed). |
+| **AAPL** | `0000320193` | Apple Inc. | `10-K` | `2026-11-03` | `2026-09-26` | 512 | 0 | Item 1A Risk Factors (`9,000` chars) & Item 7 MD&A (`9,000` chars) archived; `InterestExpense` standalone tag absent after FY23 in XBRL. |
 | **NVDA** | `0001045810` | NVIDIA CORP | `10-K` | `2026-02-25` | `2026-01-25` | 627 | 0 | Supports 5-year XBRL screening; FY2027 Q1–Q3 10-Q updates occur intra-year; DCF deferred in MVP. |
 | **MSFT** | `0000789019` | MICROSOFT CORP | `10-K` | `2026-07-29` | `2026-06-30` | 562 | 0 | Supports 5-year XBRL screening; DCF deferred in MVP. |
 | **COST** | `0000909832` | COSTCO WHOLESALE CORP /NEW | `10-K` | `2026-10-07` | `2026-08-30` | 476 | 0 | Item 1A (9,000 chars) & Item 7 (9,000 chars) archived; `CR = 1.06` fails strict Graham `2.0x` rule. |

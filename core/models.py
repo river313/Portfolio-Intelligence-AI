@@ -78,12 +78,15 @@ class MandateConstraints:
     preset_name: str = "Custom Balanced Portfolio"
     horizon_years: int = 5
     benchmark_ticker: str = "SPY"
-    target_net_return_pct: float = 6.50
+    target_net_return_pct: Optional[float] = 6.50
+    min_cash_pct: float = 0.00
     min_reserve_pct: float = 3.00
     min_liquidity_pct: float = 90.00
     liquidity_window_days: int = 5
     max_single_issuer_pct: float = 8.00
+    max_sector_pct: Optional[float] = None
     max_equity_pct: float = 100.00
+    max_volatility_pct: Optional[float] = None
     max_turnover_pct: float = 25.00
     downside_alert_pct: float = 10.00
     advisory_fee_bps: float = 10.0

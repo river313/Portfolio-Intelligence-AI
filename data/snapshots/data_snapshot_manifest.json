@@ -1,6 +1,6 @@
 {
   "common_cutoff": "2026-12-04",
-  "generated_at_utc": "2026-12-06T20:08:21.009677+00:00",
+  "generated_at_utc": "2026-12-06T20:13:22.517780+00:00",
   "sec_snapshots": {
     "IREN": {
       "cik": "0001878848",
@@ -99,28 +99,28 @@
       "filing_date": "2026-08-27",
       "item1a_chars": 9000,
       "item7_chars": 9000,
-      "sha256": "510154eb583b4623118f21b674f0583ba34a6b45c95f9ac394c735cdadc8c220"
+      "sha256": "2f13eef443c07e5da93a17a6aa90604c922b06fd4187896b274fb89d9d78b96a"
     },
     "AAPL": {
       "file": "data\\snapshots\\disclosures\\AAPL_10K_excerpts.json",
       "filing_date": "2026-11-03",
-      "item1a_chars": 0,
+      "item1a_chars": 9000,
       "item7_chars": 9000,
-      "sha256": "27c6de7bf72e312721a2298b6696b2eaae81f05b9d849534cda8c10406a55c08"
+      "sha256": "a0ffbf6cbb1be2ffa2b364751203ccc73b152c6fac84cb9383585592232a6cd0"
     },
     "JPM": {
       "file": "data\\snapshots\\disclosures\\JPM_10K_excerpts.json",
       "filing_date": "2026-02-13",
       "item1a_chars": 9000,
       "item7_chars": 9000,
-      "sha256": "b7f900508063f77782971f8ffc73ad2ba7b241db96d67ea33ee7ee02aeee1aa5"
+      "sha256": "0bbd562565608f1d19370ac74fcad5e09b24c10a844530882c68611bfc9bf33b"
     },
     "COST": {
       "file": "data\\snapshots\\disclosures\\COST_10K_excerpts.json",
       "filing_date": "2026-10-07",
       "item1a_chars": 9000,
       "item7_chars": 9000,
-      "sha256": "7085dfd62e943bbe7d6ddb4e2568bd884768c7b7fd128fc96203a01c798ea2a1"
+      "sha256": "dc5bf3d2107f64515a2d7bc45f9013175231035c03ff956b14cae11f02fc2e9e"
     }
   },
   "macro_snapshots": {
