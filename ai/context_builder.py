@@ -15,7 +15,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from core.corporate_dcf import check_dcf_eligibility, value_company
+from core.corporate_dcf import COMPANY_PROFILES, check_dcf_eligibility, value_company
 from core.mandate_engine import evaluate_mandate
 from core.market_data import get_actual_unadjusted_prices, load_pit_macro_value
 from core.models import Portfolio, ScenarioDefinition
@@ -322,11 +322,13 @@ def build_stress_context(
 ) -> Dict[str, Any]:
     """Assemble grounded stress-test chain context including any refusal propagation."""
     analytics = analyze_portfolio(portfolio)
+    t_up = (scenario.target_ticker or "").strip().upper()
     ctx = {
         "context_type": "stress_analysis",
         "as_of_cutoff": portfolio.as_of_date,
         "portfolio_signature": compute_portfolio_signature(portfolio),
         "scenario_definition": asdict(scenario),
+        "target_base_assumptions": COMPANY_PROFILES[t_up]["base_assumptions"] if t_up in COMPANY_PROFILES else None,
         "risk_contributions_pct": analytics["risk_contributions_pct"],
         "weights_pct": {k: round(v * 100.0, 2) for k, v in analytics["weights"].items()},
         "stress_result": stress_result,

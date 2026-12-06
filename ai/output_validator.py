@@ -119,38 +119,61 @@ def _quote_found_in_source(quote: str, item1a: str, item7: str) -> bool:
     return False
 
 
-def _matches_allowlist(val: float, allowlist: List[float]) -> bool:
-    """Check if val matches any number in deterministic allowlist (with decimal/scale tolerance)."""
+def _matches_allowlist(val: float, unit: str, allowlist: List[float]) -> bool:
+    """Check if val matches deterministic allowlist at the matching scale ($, $M, $B, or %)."""
     if val in BENIGN_TEXT_CONSTANTS:
         return True
-    candidates = [val, abs(val), val * 100.0, val / 100.0, val / 1e6, val * 1e6]
-    for c in candidates:
+    u = unit.upper()
+    if u == "M":
         for ref in allowlist:
-            tol = max(0.06, 0.015 * abs(ref))
-            if abs(c - ref) <= tol:
+            if abs(val - ref) <= max(0.055, 0.0005 * abs(ref)):
                 return True
+            if abs(val * 1e6 - ref) <= max(10_000.0, 0.0005 * abs(ref)):
+                return True
+        return False
+    if u == "B":
+        for ref in allowlist:
+            if abs(val * 1000.0 - ref) <= max(10.0, 0.001 * abs(ref)):
+                return True
+            if abs(val * 1e9 - ref) <= max(10_000_000.0, 0.001 * abs(ref)):
+                return True
+        return False
+    if u == "%":
+        for ref in allowlist:
+            if abs(val - ref) <= max(0.055, 0.0005 * abs(ref)):
+                return True
+            if abs(ref) <= 5.0 and abs((val / 100.0) - ref) <= 0.00055:
+                return True
+        return False
+    # Plain $ dollar values (no cross-scaling into small ratios < 1)
+    tol_val = abs(val)
+    for ref in allowlist:
+        if abs(ref) < 1.0 and tol_val >= 1.0:
+            continue
+        if abs(tol_val - abs(ref)) <= max(0.055, 0.0001 * abs(ref)):
+            return True
     return False
 
 
-def _extract_claimed_financial_numbers(text: str) -> List[Tuple[str, float]]:
-    """Extract explicit dollar amounts ($X) and percentage values (X%) from prose."""
-    found: List[Tuple[str, float]] = []
-    # Strip markdown URLs / section numbers / filing dates first
+def _extract_claimed_financial_numbers(text: str) -> List[Tuple[str, float, str]]:
+    """Extract explicit dollar amounts ($X, $XM, $XB) and percentage values (X%) from prose."""
+    found: List[Tuple[str, float, str]] = []
     cleaned = re.sub(r"\b20\d{2}-\d{2}-\d{2}\b", " ", text)
     cleaned = re.sub(r"FIN\s*439(?:00)?", " ", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"Item\s+(?:1A|7)", " ", cleaned, flags=re.IGNORECASE)
-    for m in re.finditer(r"([-+]?\$\s*[\d,]+(?:\.\d+)?)\s*([MBKmbk])?", cleaned):
+    for m in re.finditer(r"([-+]?\$\s*[\d,]+(?:\.\d+)?)(?:\s*([MBKmbk])\b)?", cleaned):
         raw_num = m.group(1).replace("$", "").replace(",", "").replace(" ", "")
+        unit = (m.group(2) or "").upper()
         try:
             num = float(raw_num)
-            found.append((m.group(0), abs(num)))
+            found.append((m.group(0).strip(), abs(num), unit))
         except ValueError:
             continue
     for m in re.finditer(r"([-+]?[\d,]+(?:\.\d+)?)\s*%", cleaned):
         raw_num = m.group(1).replace(",", "")
         try:
             num = float(raw_num)
-            found.append((m.group(0), num))
+            found.append((m.group(0).strip(), num, "%"))
         except ValueError:
             continue
     return found
@@ -267,8 +290,8 @@ def validate_ai_response(
         no_scen = {k: v for k, v in payload.items() if k != "proposed_scenarios"}
         text_for_nums = json.dumps(no_scen, ensure_ascii=False)
 
-    for raw_token, num_val in _extract_claimed_financial_numbers(text_for_nums):
-        if not _matches_allowlist(num_val, allowlist):
+    for raw_token, num_val, unit in _extract_claimed_financial_numbers(text_for_nums):
+        if not _matches_allowlist(num_val, unit, allowlist):
             msg = f"Unverified numerical claim '{raw_token}' not grounded in engine outputs."
             errors.append(msg)
             rejected_claims.append(raw_token)

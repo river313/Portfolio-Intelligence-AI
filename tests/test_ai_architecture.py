@@ -283,6 +283,17 @@ class TestPhase2CAIAndSafeguards(unittest.TestCase):
         self.assertFalse(r_out["validation"].is_valid)
 
         # Ask Your Portfolio Q&A + Executive Report + Missing API key graceful behavior
+        # Validator MUST reject stale/off-by-10c AAPL DCF figure ($181.36) when current engine outputs $181.26
+        stale_price_qa = {
+            "direct_answer": "AAPL trades at $345.87 vs. FCFF base value $181.36 per share.",
+            "beginner_explanation": "Apple's market price is above our DCF estimate.",
+            "cited_tickers": ["AAPL"],
+            "missing_calculations_or_inputs": None,
+        }
+        stale_px_out = answer_portfolio_question(self.portfolio, "What does the DCF say about Apple?", transport_fn=_mock_transport(stale_price_qa))
+        self.assertFalse(stale_px_out["validation"].is_valid)
+        self.assertIn("$181.36", stale_px_out["validation"].rejected_claims)
+
         qa_reply = {
             "direct_answer": "AAPL trades at $345.87 vs. FCFF base value $181.26 per share.",
             "beginner_explanation": "Apple's market price is above our DCF estimate.",
