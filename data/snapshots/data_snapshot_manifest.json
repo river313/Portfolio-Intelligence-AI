@@ -1,0 +1,166 @@
+{
+  "common_cutoff": "2026-12-04",
+  "generated_at_utc": "2026-12-06T20:08:21.009677+00:00",
+  "sec_snapshots": {
+    "IREN": {
+      "cik": "0001878848",
+      "entity_name": "IREN Limited",
+      "us_gaap_tag_count": 368,
+      "ifrs_tag_count": 202,
+      "latest_annual_filing": {
+        "form": "10-K",
+        "filing_date": "2026-08-27",
+        "report_date": "2026-06-30",
+        "accession": "0001878848-26-000052",
+        "primary_document": "iren-20260630.htm",
+        "url": "https://www.sec.gov/Archives/edgar/data/1878848/000187884826000052/iren-20260630.htm"
+      },
+      "facts_sha256": "e363d17e12bfc6403fb1f3f0dddc34a86be9a85abd9b5d27d985610b8a0e54b9"
+    },
+    "AAPL": {
+      "cik": "0000320193",
+      "entity_name": "Apple Inc.",
+      "us_gaap_tag_count": 512,
+      "ifrs_tag_count": 0,
+      "latest_annual_filing": {
+        "form": "10-K",
+        "filing_date": "2026-11-03",
+        "report_date": "2026-09-26",
+        "accession": "0000320193-26-000026",
+        "primary_document": "aapl-20260926.htm",
+        "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm"
+      },
+      "facts_sha256": "f085735b4d08fb116ade18d24247ffabe11df8eb52eae6556b165831f15ef1ad"
+    },
+    "NVDA": {
+      "cik": "0001045810",
+      "entity_name": "NVIDIA CORP",
+      "us_gaap_tag_count": 627,
+      "ifrs_tag_count": 0,
+      "latest_annual_filing": {
+        "form": "10-K",
+        "filing_date": "2026-02-25",
+        "report_date": "2026-01-25",
+        "accession": "0001045810-26-000021",
+        "primary_document": "nvda-20260125.htm",
+        "url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm"
+      },
+      "facts_sha256": "19ef503a5770f5660964b3c3aea6937579d9b359da344afe6a9adf59c63d26ff"
+    },
+    "MSFT": {
+      "cik": "0000789019",
+      "entity_name": "MICROSOFT CORP",
+      "us_gaap_tag_count": 562,
+      "ifrs_tag_count": 0,
+      "latest_annual_filing": {
+        "form": "10-K",
+        "filing_date": "2026-07-29",
+        "report_date": "2026-06-30",
+        "accession": "0001193125-26-323660",
+        "primary_document": "msft-20260630.htm",
+        "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm"
+      },
+      "facts_sha256": "8c1903c041f5c27e86ed15f37debb1f41882b7904bba129ef9edc76478b1e8ea"
+    },
+    "COST": {
+      "cik": "0000909832",
+      "entity_name": "COSTCO WHOLESALE CORP /NEW",
+      "us_gaap_tag_count": 476,
+      "ifrs_tag_count": 0,
+      "latest_annual_filing": {
+        "form": "10-K",
+        "filing_date": "2026-10-07",
+        "report_date": "2026-08-30",
+        "accession": "0000909832-26-000093",
+        "primary_document": "cost-20260830.htm",
+        "url": "https://www.sec.gov/Archives/edgar/data/909832/000090983226000093/cost-20260830.htm"
+      },
+      "facts_sha256": "b675ced201b27ede2b0d26ca6fd873befe96a1afa9679339a2d0b964187dcdff"
+    },
+    "JPM": {
+      "cik": "0000019617",
+      "entity_name": "JPMORGAN CHASE & CO",
+      "us_gaap_tag_count": 918,
+      "ifrs_tag_count": 0,
+      "latest_annual_filing": {
+        "form": "10-K",
+        "filing_date": "2026-02-13",
+        "report_date": "2025-12-31",
+        "accession": "0001628280-26-008131",
+        "primary_document": "jpm-20251231.htm",
+        "url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026008131/jpm-20251231.htm"
+      },
+      "facts_sha256": "e7be391e437a0721488c98c7521c4596d0f71d98cca215e56a8fed4b56318e30"
+    }
+  },
+  "disclosure_excerpts": {
+    "IREN": {
+      "file": "data\\snapshots\\disclosures\\IREN_10K_excerpts.json",
+      "filing_date": "2026-08-27",
+      "item1a_chars": 9000,
+      "item7_chars": 9000,
+      "sha256": "510154eb583b4623118f21b674f0583ba34a6b45c95f9ac394c735cdadc8c220"
+    },
+    "AAPL": {
+      "file": "data\\snapshots\\disclosures\\AAPL_10K_excerpts.json",
+      "filing_date": "2026-11-03",
+      "item1a_chars": 0,
+      "item7_chars": 9000,
+      "sha256": "27c6de7bf72e312721a2298b6696b2eaae81f05b9d849534cda8c10406a55c08"
+    },
+    "JPM": {
+      "file": "data\\snapshots\\disclosures\\JPM_10K_excerpts.json",
+      "filing_date": "2026-02-13",
+      "item1a_chars": 9000,
+      "item7_chars": 9000,
+      "sha256": "b7f900508063f77782971f8ffc73ad2ba7b241db96d67ea33ee7ee02aeee1aa5"
+    },
+    "COST": {
+      "file": "data\\snapshots\\disclosures\\COST_10K_excerpts.json",
+      "filing_date": "2026-10-07",
+      "item1a_chars": 9000,
+      "item7_chars": 9000,
+      "sha256": "7085dfd62e943bbe7d6ddb4e2568bd884768c7b7fd128fc96203a01c798ea2a1"
+    }
+  },
+  "macro_snapshots": {
+    "DGS10": {
+      "vintage_cutoff": "2026-12-04",
+      "last_known_observation_date": "2026-12-03",
+      "last_known_value": 5.08,
+      "valid_observations": 16938,
+      "vintage_sha256": "c15453ef3646275babd51974b8561c41bdec4210849da2296cf08dd9544d9e67"
+    },
+    "DGS10_project2_known_answer": {
+      "vintage_cutoff": "2026-10-05",
+      "last_known_date": "2026-10-02",
+      "last_known_value": 5.28
+    },
+    "FEDFUNDS": {
+      "vintage_cutoff": "2026-12-04",
+      "last_known_observation_date": "2026-11-01",
+      "last_known_value": 3.88,
+      "valid_observations": 869,
+      "vintage_sha256": "16eebc4d15bf2a50fd0e19aa4288527effdb183ead18161f7720697cec45128d"
+    },
+    "CPIAUCSL": {
+      "vintage_cutoff": "2026-12-04",
+      "last_known_observation_date": "2026-10-01",
+      "last_known_value": 337.476,
+      "valid_observations": 958,
+      "vintage_sha256": "12eb65c9bc63c9f02ee35df867d936107bbbddc72df1aa8101a88cb201d7c7b9"
+    }
+  },
+  "price_common_window": {
+    "start": "2021-11-17",
+    "end": "2026-12-04",
+    "trading_days": 1267,
+    "limiting_ticker": "IREN (IPO 2021-11-17)"
+  },
+  "price_monthly_window": {
+    "first_month_end": "2021-11-30",
+    "last_month_end": "2026-11-30",
+    "price_months": 61,
+    "return_months": 60
+  }
+}

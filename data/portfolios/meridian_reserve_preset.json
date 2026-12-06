@@ -1,0 +1,31 @@
+{
+  "portfolio_id": "meridian_reserve_demo",
+  "name": "Meridian Foundation Reserve (Selectable Demonstration Preset)",
+  "description": "Preserved Project 2 institutional reserve mandate ($100M capital base) adapted to ETF/cash instruments for flexible capstone demonstration.",
+  "as_of_date": "2026-12-04",
+  "total_target_value_usd": 100000000.0,
+  "cash_balance_usd": 0.0,
+  "target_weights": {
+    "BIL": 0.00,
+    "IEF": 0.20,
+    "LQD": 0.20,
+    "ACWI": 0.60
+  },
+  "constraints": {
+    "preset_name": "Meridian Foundation Institutional Reserve",
+    "horizon_years": 7,
+    "benchmark_ticker": "ACWI",
+    "target_net_return_pct": 6.50,
+    "min_reserve_pct": 3.00,
+    "min_liquidity_pct": 90.00,
+    "liquidity_window_days": 5,
+    "max_single_issuer_pct": 8.00,
+    "max_equity_pct": 100.00,
+    "max_turnover_pct": 25.00,
+    "downside_alert_pct": 10.00,
+    "advisory_fee_bps": 10.0,
+    "transaction_cost_bps": 10.0,
+    "allow_short": false,
+    "allow_leverage": false
+  }
+}

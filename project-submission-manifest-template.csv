@@ -1,0 +1,16 @@
+item,required,location_or_url,title,duration_or_as_of,timestamp_index,access_checked,frozen_or_commit_id,notes
+Data card and provenance,yes,,Portfolio Intelligence AI Data Provenance & Cards,2026-12-04,N/A,Pending,,Pending Phase 2E final frozen commit
+Repository,yes,,Portfolio Intelligence AI GitHub Repository,2026-12-04,N/A,Pending,,Isolated capstone repository inside FIN439
+Visible executed output,yes,,visible_output.json Frozen Audited Output,2026-12-04,N/A,Pending,,Pending Phase 2D/2E execution
+Decision memo or deck,yes,,docs/decision-memo.md Committee Decision Memo,2026-12-04,N/A,Pending,,Pending Phase 2E
+Validation-and-AI-Use,yes,,docs/validation-and-ai-use.md Validation & Locked Record,2026-12-04,N/A,Pending,,Pending Elliot AI-off prediction & Phase 2E
+Research-Evolution (Optional personal note),no,,docs/edition-a-baseline.md Personal Baseline Note,2026-12-06,N/A,Pending,,Not required for Capstone submission per owner ruling 2026-11-10
+Video 1,yes,,Video 1: Build Process & Checked AI Output (max 6:00),,Pending,Pending,,YouTube Unlisted/Public with face on camera & captions
+Transcript Video 1,yes,,docs/transcript-video-1.txt,,,,,Corrected spoken transcript
+Video 2,yes,,Video 2: Technical Walkthrough & Validation (max 10:00),,Pending,Pending,,YouTube Unlisted/Public with face on camera & captions
+Transcript Video 2,yes,,docs/transcript-video-2.txt,,,,,Corrected spoken transcript
+Video 3,yes,,Video 3: Committee Decision & Live App Demo (max 8:00),,Pending,Pending,,Opens with live running app
+Transcript Video 3,yes,,docs/transcript-video-3.txt,,,,,Corrected spoken transcript
+Launch-post draft,yes,,docs/launch-post.md (~800 words),2026-12-06,N/A,Pending,,Capstone extension; publishing optional and ungraded
+AI-component pointer,yes,,ai/analyst.py & ai/output_guard.py (Purdue GenAI Studio + Guard),2026-12-06,N/A,Pending,,Capstone extension; exact file/function + validation evidence
+Optional deployed output,no,,app.py (Local Streamlit Launch via README),2026-12-06,N/A,Pending,,Optional web deployment

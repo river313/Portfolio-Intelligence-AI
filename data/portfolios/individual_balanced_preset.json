@@ -1,0 +1,32 @@
+{
+  "portfolio_id": "individual_growth_income",
+  "name": "User-Defined Multi-Asset Equity & Treasury Portfolio (Default Editable)",
+  "description": "Example individual/family-office portfolio combining broad index ETFs, Treasuries, cash buffer, and single-stock research positions.",
+  "as_of_date": "2026-12-04",
+  "cash_balance_usd": 50000.0,
+  "holdings_quantities": {
+    "SPY": 500.0,
+    "QQQ": 200.0,
+    "IEF": 1500.0,
+    "LQD": 1000.0,
+    "AAPL": 250.0,
+    "COST": 60.0
+  },
+  "constraints": {
+    "preset_name": "Balanced Individual Investor",
+    "horizon_years": 5,
+    "benchmark_ticker": "SPY",
+    "target_net_return_pct": 7.00,
+    "min_reserve_pct": 5.00,
+    "min_liquidity_pct": 95.00,
+    "liquidity_window_days": 5,
+    "max_single_issuer_pct": 12.00,
+    "max_equity_pct": 80.00,
+    "max_turnover_pct": 30.00,
+    "downside_alert_pct": 15.00,
+    "advisory_fee_bps": 0.0,
+    "transaction_cost_bps": 5.0,
+    "allow_short": false,
+    "allow_leverage": false
+  }
+}

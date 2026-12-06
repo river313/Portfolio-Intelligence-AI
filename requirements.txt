@@ -1,0 +1,13 @@
+# Portfolio Intelligence AI — FIN 43900 Capstone Dependencies
+# Verified against Python 3.13.15
+numpy>=2.0,<3
+pandas>=2.2,<4
+plotly>=5.18,<8
+streamlit>=1.40,<2
+requests>=2.31,<3
+curl_cffi>=0.7.0
+yfinance>=0.2.54,<2
+pypdf>=5.0.0
+beautifulsoup4>=4.12.0
+lxml>=5.0.0
+jsonschema>=4.20.0

@@ -1,0 +1,23 @@
+# Python & Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Secrets & Credentials (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Redistributable-Restricted Local Price Cache (re-fetched via scripts/fetch_market_data.py)
+data/cache/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
