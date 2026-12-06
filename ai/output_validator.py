@@ -176,19 +176,19 @@ def validate_scenario_proposal(proposal: Dict[str, Any], raw_1a: str = "", raw_7
 
     gm = proposal.get("gross_margin_override")
     if gm is not None and not (0.10 <= float(gm) <= 0.90):
-        errs.append(f"Proposed gross_margin_override {gm} outside safe bounds [0.10, 0.90].")
+        errs.append(f"Proposed gross_margin_override {gm} outside decimal bounds [0.10, 0.90] (use e.g. 0.65 for 65%).")
     rev_s = proposal.get("revenue_growth_shift_pp")
     if rev_s is not None and not (-0.50 <= float(rev_s) <= 0.50):
-        errs.append(f"Proposed revenue_growth_shift_pp {rev_s} outside safe bounds [-0.50, 0.50].")
+        errs.append(f"Proposed revenue_growth_shift_pp {rev_s} outside decimal bounds [-0.50, 0.50] (use e.g. -0.05 for -5pp).")
     cap_m = proposal.get("capex_multiplier")
     if cap_m is not None and not (0.25 <= float(cap_m) <= 3.00):
-        errs.append(f"Proposed capex_multiplier {cap_m} outside safe bounds [0.25, 3.00].")
+        errs.append(f"Proposed capex_multiplier {cap_m} outside ratio bounds [0.25, 3.00] (use e.g. 1.10 for 1.10x).")
     bps = proposal.get("dgs10_shift_bps")
     if bps is not None and not (-300 <= int(bps) <= 500):
-        errs.append(f"Proposed dgs10_shift_bps {bps} outside safe bounds [-300, 500].")
+        errs.append(f"Proposed dgs10_shift_bps {bps} outside basis-point bounds [-300, 500] (use integer bps, e.g. 50).")
     eq_shk = proposal.get("equity_market_shock_pct")
     if eq_shk is not None and not (-0.60 <= float(eq_shk) <= 0.40):
-        errs.append(f"Proposed equity_market_shock_pct {eq_shk} outside safe bounds [-0.60, 0.40].")
+        errs.append(f"Proposed equity_market_shock_pct {eq_shk} outside decimal bounds [-0.60, 0.40] (use e.g. -0.10 for -10%).")
 
     if all(proposal.get(k) is None for k in ("gross_margin_override", "revenue_growth_shift_pp", "capex_multiplier", "dgs10_shift_bps", "equity_market_shock_pct")):
         errs.append("Proposed scenario contains no quantitative driver overrides.")

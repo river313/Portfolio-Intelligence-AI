@@ -49,7 +49,7 @@ Required JSON keys:
 - "opportunities_and_uncertainties": array of strings
 - "capex_liquidity_and_competition": string
 - "valuation_assumption_challenges": array of strings connecting disclosures to revenue growth, gross margin, CapEx, WACC, or liquidity
-- "proposed_scenarios": array of objects (each must have: "label": str, "target_ticker": str, "rationale": str, "filing_date": str, "section": "Item 1A"|"Item 7", "evidence_quote": str, "gross_margin_override": number|null, "revenue_growth_shift_pp": number|null, "capex_multiplier": number|null, "dgs10_shift_bps": integer|null, "equity_market_shock_pct": number|null)
+- "proposed_scenarios": array of objects (each must have: "label": str, "target_ticker": str, "rationale": str, "filing_date": str, "section": "Item 1A"|"Item 7", "evidence_quote": str, "gross_margin_override": decimal|null [e.g. 0.65 for 65%], "revenue_growth_shift_pp": decimal|null [e.g. -0.05 for -5pp, NOT -5.0], "capex_multiplier": ratio|null [e.g. 1.15 for 1.15x], "dgs10_shift_bps": integer|null [basis points e.g. 50 for +0.50%], "equity_market_shock_pct": decimal|null [e.g. -0.10 for -10%, NOT -10.0])
 - "disclosure_vs_assumption_distinction": string"""
     compact = {k: v for k, v in context.items() if not k.startswith("_") and k != "numeric_allowlist"}
     usr_prompt = f"Interpret the SEC filing disclosures and DCF profile for {context['ticker']}:\n{json.dumps(compact, indent=2)}"

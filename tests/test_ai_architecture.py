@@ -222,10 +222,10 @@ class TestPhase2CAIAndSafeguards(unittest.TestCase):
                     "section": "Item 1A",
                     "evidence_quote": "fabricated quote",
                     "gross_margin_override": 0.99,
-                    "revenue_growth_shift_pp": None,
+                    "revenue_growth_shift_pp": -5.0,
                     "capex_multiplier": None,
                     "dgs10_shift_bps": None,
-                    "equity_market_shock_pct": None,
+                    "equity_market_shock_pct": -10.0,
                 }
             ],
             "disclosure_vs_assumption_distinction": "Distinct.",
