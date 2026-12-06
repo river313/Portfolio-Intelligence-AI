@@ -383,6 +383,24 @@ def analyze_portfolio(portfolio: Portfolio) -> Dict[str, Any]:
     max_direct_issuer_pct = max((v * 100.0 for v in direct_issuer_alloc.values()), default=0.0)
     max_sector_pct = max((v * 100.0 for v in sector_alloc.values()), default=0.0)
 
+    # Risk contributions and held-asset covariance / correlation matrices from engine
+    held_market_tickers = [h.ticker for h in portfolio.holdings if h.ticker in idx_map]
+    held_corr_matrix = {
+        t1: {t2: round(float(stats["correlation_matrix"][idx_map[t1]][idx_map[t2]]), 4) for t2 in held_market_tickers}
+        for t1 in held_market_tickers
+    }
+    held_cov_matrix = {
+        t1: {t2: round(float(cov_market[idx_map[t1]][idx_map[t2]]), 6) for t2 in held_market_tickers}
+        for t1 in held_market_tickers
+    }
+    risk_contributions_pct: Dict[str, float] = {}
+    if port_vol > 0:
+        for t in held_market_tickers:
+            i = idx_map[t]
+            mrc_i = sum(cov_market[i][j] * w_market[j] for j in range(len(market_tickers))) / port_vol
+            rc_i = w_market[i] * mrc_i
+            risk_contributions_pct[t] = round((rc_i / port_vol) * 100.0, 2)
+
     return {
         "portfolio_id": portfolio.portfolio_id,
         "name": portfolio.name,
@@ -402,6 +420,16 @@ def analyze_portfolio(portfolio: Portfolio) -> Dict[str, Any]:
         "reserve_eligible_pct": round(reserve_weight * 100.0, 2),
         "liquid_within_window_pct": round(liquid_weight * 100.0, 2),
         "equity_weight_pct": round(asset_class_alloc.get("equity", 0.0) * 100.0, 2),
+        "held_market_tickers": held_market_tickers,
+        "held_correlation_matrix": held_corr_matrix,
+        "held_covariance_matrix": held_cov_matrix,
+        "risk_contributions_pct": risk_contributions_pct,
+        "asset_expected_gross_returns_pct": {
+            t: round(capm["expected_gross_returns"][t] * 100.0, 2) for t in weights if t in capm["expected_gross_returns"]
+        },
+        "asset_betas": {
+            t: round(capm["betas"][t], 4) for t in weights if t in capm["betas"]
+        },
         "modeled_forward": {
             "gross_expected_return_pct": round(exp_gross * 100.0, 2),
             "sleeve_expense_bps": round(sleeve_expense_drag * 10000.0, 2),
@@ -428,6 +456,11 @@ def analyze_portfolio(portfolio: Portfolio) -> Dict[str, Any]:
             "historical_ann_volatility_pct": round(port_vol * 100.0, 2),
             "historical_sharpe_ratio": round(hist_sharpe, 3) if hist_sharpe is not None else None,
             "historical_max_drawdown_pct": round(hist_max_drawdown * 100.0, 2) if hist_max_drawdown is not None else None,
+            "historical_path_note": (
+                "Computed from gitignored local 60-month return series."
+                if hist_cagr is not None
+                else "Unavailable on clean checkout because Yahoo price CSVs are gitignored per redistribution rules; run `python scripts/fetch_all_data.py` to restore."
+            ),
             "benchmark_ticker": bm,
             "portfolio_beta_vs_benchmark": round(port_beta, 3),
             "benchmark_ann_arith_return_pct": round(bm_hist_arith * 100.0, 2),

@@ -1,0 +1,125 @@
+"""
+ai/portfolio_analyst.py — AI Portfolio Analyst & Ask Your Portfolio Q&A
+
+Provides two-level grounded explanations (beginner + institutional) tied dynamically
+to active portfolio state signatures, plus natural-language Q&A backed by deterministic
+engine lookups.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, Optional
+
+from ai.client import AIResponseEnvelope, TransportFn, call_genai_chat, ingest_manual_protocol_response
+from ai.context_builder import build_portfolio_context, compute_portfolio_signature
+from ai.output_validator import ValidationReport, validate_ai_response
+from ai.prompts import ask_portfolio_prompts, portfolio_analysis_prompts
+from core.corporate_dcf import value_company
+from core.models import Portfolio
+from core.portfolio_engine import analyze_portfolio
+from core.universe import ALL_MARKET_TICKERS, COMMON_AS_OF_DATE
+
+
+def is_analysis_stale(analysis_result: Dict[str, Any], active_portfolio: Portfolio) -> bool:
+    """Return True if the active portfolio changed since this AI result was generated."""
+    sig = analysis_result.get("portfolio_signature")
+    if not sig:
+        return True
+    return sig != compute_portfolio_signature(active_portfolio)
+
+
+def generate_portfolio_analysis(
+    portfolio: Portfolio,
+    scenario_loss_pct: Optional[float] = None,
+    turnover_pct: Optional[float] = None,
+    model: Optional[str] = None,
+    manual_raw_response: Optional[str] = None,
+    transport_fn: Optional[TransportFn] = None,
+) -> Dict[str, Any]:
+    """Generate and validate dual-level portfolio intelligence for the active portfolio."""
+    ctx = build_portfolio_context(portfolio, scenario_loss_pct=scenario_loss_pct, turnover_pct=turnover_pct)
+    sys_p, usr_p = portfolio_analysis_prompts(ctx)
+
+    if manual_raw_response is not None:
+        env = ingest_manual_protocol_response(manual_raw_response)
+    else:
+        env = call_genai_chat(sys_p, usr_p, model=model, transport_fn=transport_fn)
+
+    val = validate_ai_response(
+        "portfolio_analysis",
+        env,
+        ctx,
+        active_portfolio_signature=ctx["portfolio_signature"],
+    )
+    return {
+        "task_type": "portfolio_analysis",
+        "portfolio_signature": ctx["portfolio_signature"],
+        "envelope": env,
+        "validation": val,
+        "context": ctx,
+        "manual_prompt_bundle": env.manual_prompt_bundle,
+    }
+
+
+def _collect_question_engine_lookup(portfolio: Portfolio, question: str) -> Dict[str, Any]:
+    """Attach relevant deterministic lookups (e.g. DCF valuation if ticker asked) without guessing."""
+    q_up = question.upper()
+    extra: Dict[str, Any] = {}
+    for t in ALL_MARKET_TICKERS:
+        if t in q_up or (t == "AAPL" and "APPLE" in q_up) or (t == "JPM" and "JPMORGAN" in q_up):
+            val = value_company(t, as_of_date=portfolio.as_of_date)
+            extra.setdefault("referenced_valuations", {})[t] = {
+                "dcf_supported": val.dcf_supported,
+                "market_price": round(val.market_price, 2) if val.market_price else None,
+                "fcff_base_per_share": val.fcff_base_per_share,
+                "fcff_bear_per_share": val.fcff_bear_per_share,
+                "fcff_bull_per_share": val.fcff_bull_per_share,
+                "dcf_upside_downside_pct": val.dcf_upside_downside_pct,
+                "refusal_reason": val.refusal_reason,
+            }
+    if "INTEREST RATE" in q_up or "RATES INCREASE" in q_up:
+        an = analyze_portfolio(portfolio)
+        extra["bond_duration_note"] = {
+            "IEF_duration_years": 7.30,
+            "LQD_duration_years": 8.20,
+            "BIL_duration_years": 0.25,
+            "held_bond_positions": [p for p in an["positions"] if p["asset_class"] != "equity"],
+        }
+    return extra
+
+
+def answer_portfolio_question(
+    portfolio: Portfolio,
+    question: str,
+    model: Optional[str] = None,
+    manual_raw_response: Optional[str] = None,
+    transport_fn: Optional[TransportFn] = None,
+) -> Dict[str, Any]:
+    """Answer natural-language portfolio questions using verified engine state and lookups."""
+    ctx = build_portfolio_context(portfolio)
+    extra = _collect_question_engine_lookup(portfolio, question)
+    from ai.context_builder import _extract_numeric_allowlist
+    extra_nums = _extract_numeric_allowlist(extra)
+    sys_p, usr_p = ask_portfolio_prompts(ctx, question, extra_engine_result=extra or None)
+
+    if manual_raw_response is not None:
+        env = ingest_manual_protocol_response(manual_raw_response)
+    else:
+        env = call_genai_chat(sys_p, usr_p, model=model, transport_fn=transport_fn)
+
+    val = validate_ai_response(
+        "ask_portfolio",
+        env,
+        ctx,
+        active_portfolio_signature=ctx["portfolio_signature"],
+        extra_allowlist=extra_nums,
+    )
+    return {
+        "task_type": "ask_portfolio",
+        "question": question,
+        "portfolio_signature": ctx["portfolio_signature"],
+        "envelope": env,
+        "validation": val,
+        "extra_engine_lookup": extra,
+        "manual_prompt_bundle": env.manual_prompt_bundle,
+    }

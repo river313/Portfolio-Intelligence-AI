@@ -121,9 +121,9 @@ COMPANY_PROFILES: Dict[str, Dict[str, Any]] = {
             "other_assets": 157171.0,  # Total Assets ($404,548M) - Cash/Mkt - AR - Inv - PP&E
             "ap": 82252.0,
             "deferred_rev": 0.0,
-            "term_debt": 80111.0,  # Commercial Paper ($1,997) + Curr LT Debt ($9,906) + Noncurr ($68,208)
+            "term_debt": 81567.0,  # Commercial Paper ($1,997) + Curr LT Debt ($9,906) + Noncurr ($68,208) + Finance Leases ($1,456) for cross-company lease consistency with IREN
             "liquidity_facility": 0.0,
-            "other_liab": 130092.0,  # Total Liab ($292,455M) - AP - Total Debt
+            "other_liab": 128636.0,  # Total Liab ($292,455M) - AP - Debt&FinLeases
             "equity": 112093.0,
         },
         "base_assumptions": {
@@ -541,12 +541,27 @@ def calculate_fcff_dcf(
     equity_value = ev + cash - debt
     vps = equity_value / shares_val
 
+    tv_share = round(pv_tv / ev, 4) if ev != 0 else 0.0
+    if tv_share > 1.0:
+        tv_flag = "HIGH_TV_DEPENDENCE_GT_100PCT"
+        tv_note = (
+            f"PV(Terminal Value) is {tv_share*100:.2f}% of Enterprise Value (>100%) because near-term explicit "
+            f"FCFFs are negative (${pv_explicit:,.2f}M PV sum) due to front-loaded CapEx / working capital outflow."
+        )
+    elif tv_share > 0.75:
+        tv_flag = "ELEVATED_TV_DEPENDENCE_GT_75PCT"
+        tv_note = f"PV(Terminal Value) represents {tv_share*100:.2f}% of Enterprise Value (>75%); value is sensitive to WACC and g."
+    else:
+        tv_flag = "BALANCED"
+        tv_note = f"PV(Terminal Value) represents {tv_share*100:.2f}% of Enterprise Value."
+
     return {
         "ticker": proforma_out["ticker"],
         "wacc": wacc_val,
         "terminal_growth": g_val,
         "shares": shares_val,
         "use_unlevered_tax": use_unlevered_tax,
+        "methodology_label": "Primary Unlevered-Tax FCFF DCF" if use_unlevered_tax else "Legacy Levered-Tax FCFF Comparison (Nonstandard Educational Reference Only)",
         "fcff_list": fcff_list,
         "schedule": schedule,
         "pv_explicit_fcff": round(pv_explicit, 2),
@@ -558,12 +573,14 @@ def calculate_fcff_dcf(
         "net_debt": round(net_debt, 2),
         "equity_value": round(equity_value, 2),
         "value_per_share": round(vps, 2),
-        "tv_share_ev": round(pv_tv / ev, 4) if ev != 0 else 0.0,
+        "tv_share_ev": tv_share,
+        "tv_dependence_flag": tv_flag,
+        "tv_dependence_note": tv_note,
     }
 
 
 def calculate_fcfe_comparison(proforma_out: Dict[str, Any]) -> Dict[str, Any]:
-    """Secondary direct equity FCFE comparison (unadjusted for opening cash)."""
+    """Secondary educational direct-equity FCFE comparison (standard unlevered-tax FCFF is primary)."""
     _assert_proforma_valid(proforma_out)
     params = proforma_out["params"]
     r_e = params["cost_of_equity"]
@@ -686,21 +703,31 @@ def run_dcf_sensitivity(ticker: str) -> Dict[str, Any]:
     def _eval(overrides: Dict[str, Any]) -> float:
         return calculate_fcff_dcf(run_company_proforma(t_up, custom_assumptions=overrides))["value_per_share"]
 
-    def _eval_wacc(w: float) -> float:
-        return calculate_fcff_dcf(run_company_proforma(t_up), wacc=w)["value_per_share"]
+    def _eval_wacc(w: float) -> Optional[float]:
+        try:
+            return calculate_fcff_dcf(run_company_proforma(t_up), wacc=w)["value_per_share"]
+        except ValueError:
+            return None
 
     gm_low, gm_high = _eval({"gross_margin": base_gm - gm_step}), _eval({"gross_margin": base_gm + gm_step})
     rev_low, rev_high = _eval({"revenue_growth_shift": -rev_step}), _eval({"revenue_growth_shift": rev_step})
     cap_low, cap_high = _eval({"capex_multiplier": 0.80}), _eval({"capex_multiplier": 1.20})
     wacc_high, wacc_low = _eval_wacc(base_wacc + 0.01), _eval_wacc(base_wacc - 0.01)
+    wacc2_high, wacc2_low = _eval_wacc(base_wacc + 0.02), _eval_wacc(base_wacc - 0.02)
 
     return {
         "ticker": t_up,
         "base_vps": base_vps,
+        "base_wacc": base_wacc,
         "drivers": {
             "gross_margin": {"low": gm_low, "high": gm_high, "span": round(gm_high - gm_low, 2), "step": gm_step},
             "revenue_growth_shift": {"low": rev_low, "high": rev_high, "span": round(rev_high - rev_low, 2), "step": rev_step},
             "capex_multiplier_0.8_1.2": {"low": cap_high, "high": cap_low, "span": round(cap_low - cap_high, 2)},
-            "wacc_pm_100bps": {"low": wacc_high, "high": wacc_low, "span": round(wacc_low - wacc_high, 2)},
+            "wacc_pm_100bps": {"low": wacc_high, "high": wacc_low, "span": round((wacc_low or 0.0) - (wacc_high or 0.0), 2)},
+            "wacc_pm_200bps": {
+                "low": wacc2_high,
+                "high": wacc2_low,
+                "span": round((wacc2_low - wacc2_high), 2) if (wacc2_low is not None and wacc2_high is not None) else None,
+            },
         },
     }

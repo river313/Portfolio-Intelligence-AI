@@ -113,6 +113,17 @@ def evaluate_mandate(
     # 6. Direct Single Corporate Issuer Concentration (individual stocks)
     max_iss = analytics["max_direct_issuer_pct"]
     iss_ok = max_iss <= (c.max_single_issuer_pct + 1e-4)
+    issuer_breaches = [
+        f"{p['issuer']} [{p['ticker']}] ({p['weight_pct']:.2f}% > {c.max_single_issuer_pct:.2f}%)"
+        for p in analytics.get("positions", [])
+        if not p.get("exempt_from_issuer_limit", False)
+        and analytics["direct_issuer_exposure_pct"].get(p["issuer"], 0.0) > (c.max_single_issuer_pct + 1e-4)
+    ]
+    iss_detail = (
+        f"Breaching direct issuer(s): {'; '.join(issuer_breaches)}."
+        if issuer_breaches
+        else "Maximum direct single-company exposure across individual stock holdings."
+    )
     _add(
         "M6_DIRECT_ISSUER_CAP",
         "Direct Single-Issuer / Single-Stock Ceiling",
@@ -120,7 +131,7 @@ def evaluate_mandate(
         "PASS" if iss_ok else "FAIL",
         f"{max_iss:.2f}%",
         f"<= {c.max_single_issuer_pct:.2f}%",
-        "Maximum direct single-company exposure across individual stock holdings.",
+        iss_detail,
     )
 
     # 7. Underlying Pooled-Fund Look-Through Audit (honest gap!)
@@ -163,7 +174,17 @@ def evaluate_mandate(
         _add("M9_SECTOR_CAP", "Maximum Direct Sector Exposure", "OBJECTIVE_PREFERENCE", "NOT APPLICABLE", f"{max_sec:.2f}%", "Uncapped", "No sector ceiling configured.")
     else:
         sec_ok = max_sec <= (c.max_sector_pct + 1e-4)
-        _add("M9_SECTOR_CAP", "Maximum Direct Sector Exposure", "OBJECTIVE_PREFERENCE", "PASS" if sec_ok else "FAIL", f"{max_sec:.2f}%", f"<= {c.max_sector_pct:.2f}%", "Largest direct sector weight (pooled ETFs tracked separately).")
+        breaching_secs = [
+            f"{sec} ({w:.2f}% > {c.max_sector_pct:.2f}%)"
+            for sec, w in analytics["sector_allocation_pct"].items()
+            if w > (c.max_sector_pct + 1e-4)
+        ]
+        sec_detail = (
+            f"Breaching sector(s): {'; '.join(breaching_secs)}."
+            if breaching_secs
+            else "Largest direct sector weight (pooled ETFs tracked separately)."
+        )
+        _add("M9_SECTOR_CAP", "Maximum Direct Sector Exposure", "OBJECTIVE_PREFERENCE", "PASS" if sec_ok else "FAIL", f"{max_sec:.2f}%", f"<= {c.max_sector_pct:.2f}%", sec_detail)
 
     # 10. Optional Volatility Ceiling
     vol_pct = analytics["modeled_forward"]["annualized_volatility_pct"]
