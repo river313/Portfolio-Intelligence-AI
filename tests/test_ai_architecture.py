@@ -22,8 +22,15 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from ai.client import call_genai_chat, ingest_manual_protocol_response
+from ai.client import (
+    RATE_LIMIT_MAX_PER_MIN,
+    _REQUEST_TIMESTAMPS,
+    call_genai_chat,
+    get_ai_config,
+    ingest_manual_protocol_response,
+)
 from ai.context_builder import (
+    build_corporate_context,
     compute_portfolio_signature,
     detect_prompt_injection_patterns,
     sanitize_external_disclosure_text,
@@ -36,7 +43,7 @@ from ai.portfolio_analyst import (
     is_analysis_stale,
 )
 from ai.report_generator import generate_executive_report
-from ai.risk_analyst import generate_stress_analysis
+from ai.risk_analyst import generate_critical_review, generate_stress_analysis
 from ai.trade_analyst import generate_trade_analysis
 from core.corporate_dcf import calculate_fcff_dcf, run_company_proforma, run_dcf_sensitivity, value_company
 from core.mandate_engine import evaluate_mandate
@@ -285,15 +292,66 @@ class TestPhase2CAIAndSafeguards(unittest.TestCase):
         qa_out = answer_portfolio_question(self.portfolio, "What does the DCF say about Apple?", transport_fn=_mock_transport(qa_reply))
         self.assertTrue(qa_out["validation"].is_valid, qa_out["validation"].errors)
 
+        # Executive report markdown matches 12-section structure cleanly
         rep_reply = {
             "beginner_executive_summary": "Balanced $1,000,000.00 portfolio with 8.50% modeled net return.",
-            "report_markdown": "1. Executive Summary\n10. Investment Mandate Compliance: NON-COMPLIANT.\n13. Data & Modeling Limitations\n14. Sources: cutoff 2026-12-04. Proposed Trade Analysis: Not yet simulated.",
+            "report_markdown": "1. Executive Overview\n8. Investment Mandate Compliance: NON-COMPLIANT.\n11. System Limitations and Missing Information\n12. Conditions That Could Reverse the Recommendation. Proposed Trade Analysis: Not yet simulated.",
             "investment_action_assessment": "TRIM AAPL below 8.00% cap to restore mandatory compliance.",
             "system_readiness_assessment": "REVISE",
             "system_readiness_rationale": "Core math sound; ETF look-through and M6 concentration require review.",
         }
         rep_out = generate_executive_report(self.portfolio, transport_fn=_mock_transport(rep_reply))
         self.assertTrue(rep_out["validation"].is_valid, rep_out["validation"].errors)
+
+        # Corporate context includes Graham/Buffett/Burry screens
+        c_ctx = build_corporate_context("AAPL", portfolio=self.portfolio)
+        self.assertIn("fundamental_screens", c_ctx)
+        self.assertIn("graham", c_ctx["fundamental_screens"])
+        self.assertIn("buffett", c_ctx["fundamental_screens"])
+        self.assertIn("burry", c_ctx["fundamental_screens"])
+
+    def test_feature5_critical_review_contradictions_and_rate_limiter(self) -> None:
+        impact = simulate_trade(self.portfolio, "BUY", "IREN", amount=50_000.0, funding_source="CASH")
+        crit_reply = {
+            "identified_contradictions": [
+                {
+                    "title": "High CAPM vs Negative DCF Intrinsic Gap",
+                    "side_a_evidence": "IREN CAPM expected return is 24.98%.",
+                    "side_b_evidence": "IREN FCFF DCF base value is $8.26 vs $14.48 market close (-42.96%).",
+                    "resolution_needed": "Verify long-run hyperscaler contract margins.",
+                }
+            ],
+            "thesis_challenges": ["Trailing 60m return (11.15%) exceeds forward modeled net return (8.50%)."],
+            "mandatory_guardrail_summary": "NON-COMPLIANT on M6 (AAPL 10.00% > 8.00%); M7 look-through UNAVAILABLE.",
+            "overall_critical_stance": "Conditional review required before increasing equity exposure.",
+        }
+        crit_out = generate_critical_review(self.portfolio, trade_impact=impact, transport_fn=_mock_transport(crit_reply))
+        self.assertTrue(crit_out["validation"].is_valid, crit_out["validation"].errors)
+        tension_types = {t["type"] for t in crit_out["context"]["detected_tensions"]}
+        self.assertIn("HIGH_CAPM_VS_NEGATIVE_DCF_GAP", tension_types)
+        self.assertIn("MANDATORY_MANDATE_FAILURE", tension_types)
+        self.assertIn("RETURN_UP_SHARPE_OR_MANDATE_DOWN", tension_types)
+
+        # Verify client-side 20 req/min rate limiter trips gracefully without hanging
+        import tempfile, time, os
+        orig_ts = list(_REQUEST_TIMESTAMPS)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                env_p = Path(td) / ".env"
+                # Test UTF-8 BOM support safely using synthetic dummy test token
+                env_p.write_bytes("\ufeffGENAI_API_KEY=dummy-test-placeholder-only\n".encode("utf-8"))
+                cfg = get_ai_config(env_path=env_p)
+                self.assertTrue(cfg["api_key_configured"])
+                _REQUEST_TIMESTAMPS.clear()
+                now = time.monotonic()
+                for _ in range(RATE_LIMIT_MAX_PER_MIN):
+                    _REQUEST_TIMESTAMPS.append(now)
+                rl_env = call_genai_chat("sys", "usr", env_path=env_p)
+                self.assertEqual(rl_env.status, "RATE_LIMITED")
+                self.assertEqual(rl_env.response_mode, "UNAVAILABLE")
+        finally:
+            _REQUEST_TIMESTAMPS.clear()
+            _REQUEST_TIMESTAMPS.extend(orig_ts)
 
     def test_provider_failure_modes_and_manual_protocol(self) -> None:
         # Missing API key (pointed to non-existent .env path)

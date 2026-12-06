@@ -65,6 +65,12 @@ REQUIRED_FIELDS: Dict[str, List[str]] = {
         "cited_tickers",
         "missing_calculations_or_inputs",
     ],
+    "critical_review": [
+        "identified_contradictions",
+        "thesis_challenges",
+        "mandatory_guardrail_summary",
+        "overall_critical_stance",
+    ],
     "executive_report": [
         "beginner_executive_summary",
         "report_markdown",
@@ -340,7 +346,7 @@ def validate_ai_response(
         if readiness not in ("APPROVE", "REVISE", "DEFER", "REJECT"):
             errors.append(f"Invalid system_readiness_assessment '{readiness}'.")
         md = str(payload.get("report_markdown", ""))
-        for sec_marker in ("1.", "10.", "13.", "14."):
+        for sec_marker in ("1.", "8.", "11.", "12."):
             if sec_marker not in md:
                 warnings.append(f"Executive report markdown may be missing numbered section {sec_marker}")
         if context.get("trade_impact") is None and re.search(r"executed\s+\d+(?:,\d+)*\s+shares", md.lower()):

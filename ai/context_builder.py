@@ -20,7 +20,12 @@ from core.mandate_engine import evaluate_mandate
 from core.market_data import get_actual_unadjusted_prices, load_pit_macro_value
 from core.models import Portfolio, ScenarioDefinition
 from core.portfolio_engine import analyze_portfolio, compute_capm_expected_returns
-from core.sec_fundamentals import extract_company_financials
+from core.sec_fundamentals import (
+    evaluate_buffett_checks,
+    evaluate_burry_checks,
+    evaluate_graham_checks,
+    extract_company_financials,
+)
 from core.trade_simulator import TradeImpact
 from core.universe import COMMON_AS_OF_DATE, UNIVERSE
 
@@ -239,6 +244,11 @@ def build_corporate_context(ticker: str, portfolio: Optional[Portfolio] = None) 
             "data_notes": sec.data_notes,
         },
         "latest_annual_financials": sec.rows[-1] if sec.rows else {},
+        "fundamental_screens": {
+            "buffett": evaluate_buffett_checks(sec.rows),
+            "graham": evaluate_graham_checks(sec.rows),
+            "burry": evaluate_burry_checks(sec.rows),
+        },
         "valuation": dcf_info,
         "disclosure_available": disclosure is not None,
         "disclosure": {
@@ -320,6 +330,99 @@ def build_stress_context(
         "risk_contributions_pct": analytics["risk_contributions_pct"],
         "weights_pct": {k: round(v * 100.0, 2) for k, v in analytics["weights"].items()},
         "stress_result": stress_result,
+    }
+    ctx["numeric_allowlist"] = sorted(set(round(x, 4) for x in _extract_numeric_allowlist(ctx)))
+    return ctx
+
+
+def build_critical_review_context(
+    portfolio: Portfolio,
+    trade_impact: Optional[TradeImpact] = None,
+    stress_result: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Assemble deterministic cross-component contradiction evidence for Feature 5
+    (AI Critical Reviewer and Investment Contradiction Analysis).
+    """
+    scen_loss = (
+        stress_result.get("portfolio_pct_impact")
+        if stress_result and stress_result.get("corporate_validation_passed")
+        else None
+    )
+    turn_pct = trade_impact.turnover_pct if trade_impact else None
+    port_ctx = build_portfolio_context(portfolio, scenario_loss_pct=scen_loss, turnover_pct=turn_pct)
+    trade_ctx = build_trade_context(trade_impact) if trade_impact else None
+
+    detected_tensions: List[Dict[str, str]] = []
+    capm_rets = port_ctx.get("capm_expected_returns_pct", {})
+    eq_vals = port_ctx.get("equity_valuations", {})
+    for tk, v in eq_vals.items():
+        if v.get("dcf_supported") and v.get("dcf_upside_downside_pct") is not None:
+            upside = v["dcf_upside_downside_pct"]
+            exp_r = capm_rets.get(tk)
+            if exp_r is not None and exp_r >= 9.0 and upside < -15.0:
+                detected_tensions.append({
+                    "type": "HIGH_CAPM_VS_NEGATIVE_DCF_GAP",
+                    "ticker": tk,
+                    "detail": (
+                        f"{tk} has high CAPM modeled return ({exp_r:.2f}%) yet trades above FCFF intrinsic value "
+                        f"(${v['fcff_base_per_share']:.2f} vs ${v['market_price']:.2f}, gap {upside:.2f}%)."
+                    ),
+                })
+
+    mandate = port_ctx["mandate"]
+    if not mandate.get("mandatory_compliant", True):
+        detected_tensions.append({
+            "type": "MANDATORY_MANDATE_FAILURE",
+            "ticker": "PORTFOLIO",
+            "detail": f"Active portfolio is NON-COMPLIANT: {'; '.join(mandate.get('mandatory_failures', []))}.",
+        })
+    if not port_ctx["portfolio_summary"]["pooled_fund_lookthrough_available"]:
+        detected_tensions.append({
+            "type": "UNAVAILABLE_ETF_LOOKTHROUGH",
+            "ticker": "ETFS",
+            "detail": "Direct issuer checks omit underlying ETF constituents (SPY/QQQ/ACWI/LQD); true concentration cannot be certified.",
+        })
+    if trade_ctx:
+        d = trade_ctx["deltas"]
+        if d.get("net_expected_return_pp", 0.0) > 0 and (d.get("forward_sharpe_delta", 0.0) < 0 or not trade_ctx["post_mandate"].get("mandatory_compliant", True)):
+            detected_tensions.append({
+                "type": "RETURN_UP_SHARPE_OR_MANDATE_DOWN",
+                "ticker": trade_ctx["trade_summary"]["ticker"],
+                "detail": (
+                    f"Simulated trade increases modeled net return by {d['net_expected_return_pp']:+.2f} pp, "
+                    f"but volatility shifts {d['volatility_pp']:+.2f} pp, Sharpe changes {d['forward_sharpe_delta']:+.3f}, "
+                    f"and post-trade mandate is {trade_ctx['post_mandate']['overall_verdict']}."
+                ),
+            })
+    if stress_result and not stress_result.get("corporate_validation_passed", True):
+        detected_tensions.append({
+            "type": "CORPORATE_FAILURE_PROPAGATED_TO_UNAVAILABLE_STRESS",
+            "ticker": str(stress_result.get("target_ticker", "")),
+            "detail": f"Stress scenario failed corporate validation ({stress_result.get('corporate_error')}); downstream loss is UNAVAILABLE.",
+        })
+
+    hist = port_ctx["historical_trailing"]
+    fwd = port_ctx["modeled_forward"]
+    if hist.get("historical_ann_arith_return_pct", 0.0) > fwd.get("net_expected_return_pct", 0.0):
+        detected_tensions.append({
+            "type": "HISTORICAL_OUTPERFORMANCE_VS_FORWARD_MODEL",
+            "ticker": "PORTFOLIO",
+            "detail": (
+                f"Trailing 60m return ({hist['historical_ann_arith_return_pct']:.2f}%) exceeds modeled forward net return "
+                f"({fwd['net_expected_return_pct']:.2f}%); trailing history cannot be projected as forward yield."
+            ),
+        })
+
+    ctx: Dict[str, Any] = {
+        "context_type": "critical_review",
+        "as_of_cutoff": portfolio.as_of_date,
+        "portfolio_signature": port_ctx["portfolio_signature"],
+        "detected_tensions": detected_tensions,
+        "portfolio": {k: v for k, v in port_ctx.items() if k != "numeric_allowlist"},
+        "trade_impact": {k: v for k, v in trade_ctx.items() if k != "numeric_allowlist"} if trade_ctx else None,
+        "stress_result": stress_result,
+        "mandate": mandate,
     }
     ctx["numeric_allowlist"] = sorted(set(round(x, 4) for x in _extract_numeric_allowlist(ctx)))
     return ctx

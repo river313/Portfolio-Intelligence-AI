@@ -50,6 +50,7 @@ Required JSON keys:
 - "capex_liquidity_and_competition": string
 - "valuation_assumption_challenges": array of strings connecting disclosures to revenue growth, gross margin, CapEx, WACC, or liquidity
 - "proposed_scenarios": array of objects (each must have: "label": str, "target_ticker": str, "rationale": str, "filing_date": str, "section": "Item 1A"|"Item 7", "evidence_quote": str, "gross_margin_override": decimal|null [e.g. 0.65 for 65%], "revenue_growth_shift_pp": decimal|null [e.g. -0.05 for -5pp, NOT -5.0], "capex_multiplier": ratio|null [e.g. 1.15 for 1.15x], "dgs10_shift_bps": integer|null [basis points e.g. 50 for +0.50%], "equity_market_shock_pct": decimal|null [e.g. -0.10 for -10%, NOT -10.0])
+- "fundamental_screens_interpretation": string (covering Buffett, Graham, and Burry check results in `fundamental_screens`)
 - "disclosure_vs_assumption_distinction": string"""
     compact = {k: v for k, v in context.items() if not k.startswith("_") and k != "numeric_allowlist"}
     usr_prompt = f"Interpret the SEC filing disclosures and DCF profile for {context['ticker']}:\n{json.dumps(compact, indent=2)}"
@@ -105,6 +106,20 @@ Required JSON keys:
     return sys_prompt, usr_prompt
 
 
+def critical_review_prompts(context: Dict[str, Any]) -> Tuple[str, str]:
+    sys_prompt = f"""You are Feature 5: AI Critical Reviewer and Investment Contradiction Analyst for FIN 439.
+Your job is to rigorously challenge the investment thesis and analyze conflicting signals across corporate DCF valuations, CAPM expected returns, trailing performance, liquidity checks, and portfolio mandate compliance.
+{COMMON_GUARDRAILS}
+Required JSON keys:
+- "identified_contradictions": array of objects {{"title": str, "side_a_evidence": str, "side_b_evidence": str, "resolution_needed": str}}
+- "thesis_challenges": array of strings
+- "mandatory_guardrail_summary": string (must respect every FAIL and UNAVAILABLE check without overriding constraints)
+- "overall_critical_stance": string"""
+    compact = {k: v for k, v in context.items() if k != "numeric_allowlist"}
+    usr_prompt = f"Critically review contradictions and thesis weaknesses across this verified engine state:\n{json.dumps(compact, indent=2)}"
+    return sys_prompt, usr_prompt
+
+
 def executive_report_prompts(bundle_context: Dict[str, Any]) -> Tuple[str, str]:
     sys_prompt = f"""You are drafting an institutional FIN 439 Capstone Executive Portfolio Report covering ONLY analyses actually performed in the supplied JSON bundle.
 {COMMON_GUARDRAILS}
@@ -112,7 +127,7 @@ If `trade_impact` or `stress_result` is null, explicitly note `"Not yet simulate
 Include TWO separate assessments clearly framed as AI-assisted considerations requiring Elliot's independent judgment.
 Required JSON keys:
 - "beginner_executive_summary": string
-- "report_markdown": string (must include all 14 numbered sections: 1. Executive Summary, 2. Portfolio Composition, 3. Investment Objectives & Constraints, 4. Expected Return & Historical Performance, 5. Portfolio Strengths, 6. Major Risks & Concentration Concerns, 7. Corporate Valuation Findings, 8. Proposed Trade Analysis, 9. Stress-Test Results, 10. Investment Mandate Compliance, 11. Evidence-Supported Decision Considerations, 12. Conditions That Would Change the Assessment, 13. Data & Modeling Limitations, 14. Sources & Analysis Cutoff)
+- "report_markdown": string (must include all 12 numbered sections: 1. Executive Overview, 2. Portfolio Composition and Diversification, 3. Expected Financial Performance, 4. Risk Assessment, 5. Corporate Valuation Concerns, 6. Trade Analysis, 7. Stress-Test Findings, 8. Investment Mandate Compliance, 9. Potential Portfolio Improvements and Trade-offs, 10. Conditional Investment Recommendation for Human Review, 11. System Limitations and Missing Information, 12. Conditions That Could Reverse the Recommendation)
 - "investment_action_assessment": string (conditional action assessment)
 - "system_readiness_assessment": "APPROVE" | "REVISE" | "DEFER" | "REJECT"
 - "system_readiness_rationale": string"""

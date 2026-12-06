@@ -16,16 +16,21 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Deque, Dict, List, Optional
 
+import time
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BASE_URL = "https://genai.rcac.purdue.edu/api"
 DEFAULT_MODEL = "gpt-oss:120b"
 DEFAULT_TIMEOUT_SEC = 45
+RATE_LIMIT_MAX_PER_MIN = 20
+MAX_BOUNDED_RETRIES = 2
+_REQUEST_TIMESTAMPS: Deque[float] = deque()
 
 TransportFn = Callable[[str, Dict[str, str], Dict[str, Any], int], Dict[str, Any]]
 
@@ -35,7 +40,7 @@ class AIResponseEnvelope:
     """Standardized response envelope separating LIVE_API, MANUAL_PROTOCOL, TEST_MOCK, and UNAVAILABLE."""
 
     response_mode: str  # LIVE_API | MANUAL_PROTOCOL | TEST_MOCK | UNAVAILABLE
-    status: str         # OK | MISSING_API_KEY | API_ERROR | TIMEOUT | PARSE_ERROR
+    status: str         # OK | MISSING_API_KEY | RATE_LIMITED | API_ERROR | TIMEOUT | PARSE_ERROR
     model: str
     endpoint: str
     raw_text: str = ""
@@ -45,13 +50,33 @@ class AIResponseEnvelope:
     manual_prompt_bundle: Dict[str, str] = field(default_factory=dict)
 
 
+def _prune_rate_window(now: Optional[float] = None) -> int:
+    """Prune timestamps older than 60s and return current 1-minute request count."""
+    ts = time.monotonic() if now is None else now
+    while _REQUEST_TIMESTAMPS and (ts - _REQUEST_TIMESTAMPS[0]) >= 60.0:
+        _REQUEST_TIMESTAMPS.popleft()
+    return len(_REQUEST_TIMESTAMPS)
+
+
+def get_rate_limit_status() -> Dict[str, Any]:
+    """Report current client-side usage vs Purdue's 20 requests/minute ceiling."""
+    used = _prune_rate_window()
+    return {
+        "limit_per_min": RATE_LIMIT_MAX_PER_MIN,
+        "used_last_60s": used,
+        "remaining_last_60s": max(0, RATE_LIMIT_MAX_PER_MIN - used),
+    }
+
+
 def _read_local_dotenv_key(key_name: str, env_path: Optional[Path] = None) -> Optional[str]:
     """Read a key from a local gitignored `.env` file without mutating global env."""
     p = env_path or (ROOT / ".env")
     if not p.exists():
         return None
     try:
-        for raw_line in p.read_text(encoding="utf-8").splitlines():
+        raw_bytes = p.read_bytes()
+        encoding = "utf-16" if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+        for raw_line in raw_bytes.decode(encoding, errors="replace").splitlines():
             line = raw_line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
@@ -227,6 +252,20 @@ def call_genai_chat(
             manual_prompt_bundle=manual_bundle,
         )
 
+    # Respect Purdue 20 req/min limit before dispatching live HTTP request
+    if _prune_rate_window() >= RATE_LIMIT_MAX_PER_MIN:
+        return AIResponseEnvelope(
+            response_mode="UNAVAILABLE",
+            status="RATE_LIMITED",
+            model=chosen_model,
+            endpoint=cfg["chat_endpoint"],
+            error_message=(
+                f"Client-side rate limit reached ({RATE_LIMIT_MAX_PER_MIN} requests/minute per Purdue GenAI policy). "
+                "Wait briefly before sending another request or use Manual AI Protocol."
+            ),
+            manual_prompt_bundle=manual_bundle,
+        )
+
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
@@ -241,41 +280,67 @@ def call_genai_chat(
         "temperature": temperature,
     }
 
-    try:
-        resp = requests.post(cfg["chat_endpoint"], headers=headers, json=payload, timeout=timeout_sec)
-        resp.raise_for_status()
-        data = resp.json()
-        content = data["choices"][0]["message"]["content"]
-        parsed = extract_json_payload(content)
-        return AIResponseEnvelope(
-            response_mode="LIVE_API",
-            status="OK" if parsed is not None else "PARSE_ERROR",
-            model=chosen_model,
-            endpoint=cfg["chat_endpoint"],
-            raw_text=content,
-            parsed_json=parsed,
-            error_message=None if parsed is not None else "API reply could not be parsed as structured JSON.",
-            latency_sec=round(resp.elapsed.total_seconds(), 3) if getattr(resp, "elapsed", None) else None,
-            manual_prompt_bundle=manual_bundle,
-        )
-    except requests.Timeout:
-        return AIResponseEnvelope(
-            response_mode="UNAVAILABLE",
-            status="TIMEOUT",
-            model=chosen_model,
-            endpoint=cfg["chat_endpoint"],
-            error_message=f"Purdue GenAI Studio request timed out after {timeout_sec}s.",
-            manual_prompt_bundle=manual_bundle,
-        )
-    except (requests.RequestException, KeyError, IndexError, ValueError) as exc:
-        return AIResponseEnvelope(
-            response_mode="UNAVAILABLE",
-            status="API_ERROR",
-            model=chosen_model,
-            endpoint=cfg["chat_endpoint"],
-            error_message=f"Purdue GenAI Studio API call failed: {exc}",
-            manual_prompt_bundle=manual_bundle,
-        )
+    last_err = ""
+    for attempt in range(MAX_BOUNDED_RETRIES + 1):
+        try:
+            _REQUEST_TIMESTAMPS.append(time.monotonic())
+            resp = requests.post(cfg["chat_endpoint"], headers=headers, json=payload, timeout=timeout_sec)
+            if resp.status_code == 429:
+                retry_hdr = resp.headers.get("Retry-After", "2")
+                wait_s = min(3.0, float(retry_hdr) if retry_hdr.replace(".", "", 1).isdigit() else 2.0)
+                if attempt < MAX_BOUNDED_RETRIES:
+                    time.sleep(wait_s)
+                    continue
+                return AIResponseEnvelope(
+                    response_mode="UNAVAILABLE",
+                    status="RATE_LIMITED",
+                    model=chosen_model,
+                    endpoint=cfg["chat_endpoint"],
+                    error_message="Purdue GenAI Studio returned HTTP 429 (20 req/min rate limit exceeded).",
+                    manual_prompt_bundle=manual_bundle,
+                )
+            if resp.status_code in (502, 503, 504) and attempt < MAX_BOUNDED_RETRIES:
+                time.sleep(min(2.0, 1.0 + attempt))
+                continue
+            resp.raise_for_status()
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
+            parsed = extract_json_payload(content)
+            return AIResponseEnvelope(
+                response_mode="LIVE_API",
+                status="OK" if parsed is not None else "PARSE_ERROR",
+                model=chosen_model,
+                endpoint=cfg["chat_endpoint"],
+                raw_text=content,
+                parsed_json=parsed,
+                error_message=None if parsed is not None else "API reply could not be parsed as structured JSON.",
+                latency_sec=round(resp.elapsed.total_seconds(), 3) if getattr(resp, "elapsed", None) else None,
+                manual_prompt_bundle=manual_bundle,
+            )
+        except requests.Timeout:
+            last_err = f"Purdue GenAI Studio request timed out after {timeout_sec}s."
+            if attempt < MAX_BOUNDED_RETRIES:
+                continue
+            return AIResponseEnvelope(
+                response_mode="UNAVAILABLE",
+                status="TIMEOUT",
+                model=chosen_model,
+                endpoint=cfg["chat_endpoint"],
+                error_message=last_err,
+                manual_prompt_bundle=manual_bundle,
+            )
+        except (requests.RequestException, KeyError, IndexError, ValueError) as exc:
+            last_err = f"Purdue GenAI Studio API call failed: {exc}"
+            break
+
+    return AIResponseEnvelope(
+        response_mode="UNAVAILABLE",
+        status="API_ERROR",
+        model=chosen_model,
+        endpoint=cfg["chat_endpoint"],
+        error_message=last_err or "Purdue GenAI Studio API call failed.",
+        manual_prompt_bundle=manual_bundle,
+    )
 
 
 def ingest_manual_protocol_response(

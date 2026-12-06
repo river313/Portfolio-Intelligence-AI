@@ -57,12 +57,12 @@ from core.sec_fundamentals import (
 from core.trade_simulator import simulate_trade
 from core.universe import ALL_MARKET_TICKERS, COMMON_AS_OF_DATE, SUPPORTED_EQUITIES, UNIVERSE
 from tests.fixtures.synthetic_fixture import SYNTHETIC_DCF_PROFILE
-from ai.client import get_ai_config
+from ai.client import get_ai_config, get_rate_limit_status
 from ai.context_builder import compute_portfolio_signature
 from ai.corporate_analyst import execute_confirmed_scenario_proposal, generate_corporate_research
 from ai.portfolio_analyst import answer_portfolio_question, generate_portfolio_analysis, is_analysis_stale
 from ai.report_generator import generate_executive_report
-from ai.risk_analyst import generate_stress_analysis
+from ai.risk_analyst import generate_critical_review, generate_stress_analysis
 from ai.trade_analyst import generate_trade_analysis
 
 st.set_page_config(
@@ -750,18 +750,20 @@ def render_ai_intelligence_center() -> None:
     port = st.session_state["active_portfolio"]
     active_sig = compute_portfolio_signature(port)
     cfg = get_ai_config()
+    rl = get_rate_limit_status()
 
-    k1, k2, k3, k4 = st.columns(4)
+    k1, k2, k3, k4, k5 = st.columns(5)
     k1.metric("API Key Configured", "YES (Local)" if cfg["api_key_configured"] else "NO (Manual Fallback)")
-    k2.metric("Model ID", cfg["model"])
-    k3.metric("Active Portfolio Sig", active_sig)
-    k4.metric("As-Of Cutoff", port.as_of_date)
+    k2.metric("Selected Model", cfg["model"])
+    k3.metric("Quota (20 req/min)", f"{rl['remaining_last_60s']}/{rl['limit_per_min']} left")
+    k4.metric("Active Portfolio Sig", active_sig)
+    k5.metric("As-Of Cutoff", port.as_of_date)
 
-    st.caption(f"Endpoint: `{cfg['chat_endpoint']}` | Never uses mock data as live API output.")
+    st.caption(f"Endpoint: `{cfg['chat_endpoint']}` | Never labels mock/manual fallback responses as LIVE_API.")
     if not cfg["api_key_configured"]:
         st.info(
-            "Local `GENAI_API_KEY` is not set. Create `.env` from `.env.example` or run `$env:GENAI_API_KEY='...'` in PowerShell, "
-            "or paste a Purdue GenAI Studio Web UI JSON response in the Manual Protocol input below."
+            "Local `GENAI_API_KEY` is empty or unset in `.env`. Paste your Purdue GenAI Studio key into `.env` (`Ctrl+S`), "
+            "or paste a Web UI JSON response below to test Manual AI Protocol."
         )
 
     manual_override = st.text_area(
@@ -771,31 +773,34 @@ def render_ai_intelligence_center() -> None:
     )
     manual_arg = manual_override.strip() or None
 
-    tab_p, tab_c, tab_t, tab_s, tab_q, tab_r = st.tabs([
-        "Portfolio Analysis",
-        "Corporate Research & Load-Bearing Bridge",
-        "Trade Impact AI",
-        "Stress Risk AI",
+    tab_p, tab_c, tab_t, tab_s, tab_crit, tab_r, tab_q = st.tabs([
+        "1. Portfolio Analyst",
+        "2. Corporate Research & Scenarios",
+        "3. Trade Analyst",
+        "4. Risk & Stress Analyst",
+        "5. Critical Reviewer",
+        "6. Executive Report",
         "Ask Your Portfolio",
-        "Executive Report",
     ])
 
     with tab_p:
         if st.button("Generate Portfolio Analysis"):
-            st.session_state["ai_results"]["portfolio"] = generate_portfolio_analysis(
-                port,
-                manual_raw_response=manual_arg,
-            )
+            with st.spinner("Running AI Portfolio Analyst via Purdue GenAI Studio..."):
+                st.session_state["ai_results"]["portfolio"] = generate_portfolio_analysis(
+                    port,
+                    manual_raw_response=manual_arg,
+                )
         _display_ai_outcome("portfolio", port)
 
     with tab_c:
-        corp_t = st.selectbox("Select Equity for 10-K Disclosure & DCF Research", list(SUPPORTED_EQUITIES), key="ai_corp_ticker")
+        corp_t = st.selectbox("Select Equity for 10-K Disclosure, Screens & DCF Research", list(SUPPORTED_EQUITIES), key="ai_corp_ticker")
         if st.button("Generate Corporate Research Analysis"):
-            st.session_state["ai_results"]["corporate"] = generate_corporate_research(
-                corp_t,
-                portfolio=port,
-                manual_raw_response=manual_arg,
-            )
+            with st.spinner(f"Analyzing SEC filings & DCF for {corp_t}..."):
+                st.session_state["ai_results"]["corporate"] = generate_corporate_research(
+                    corp_t,
+                    portfolio=port,
+                    manual_raw_response=manual_arg,
+                )
         corp_res = st.session_state["ai_results"].get("corporate")
         _display_ai_outcome("corporate", port)
         if corp_res and corp_res["validation"].validated_scenarios:
@@ -814,7 +819,7 @@ def render_ai_intelligence_center() -> None:
                 )
                 st.session_state["last_stress_scenario"] = bridge_out["scenario_definition"]
                 st.session_state["last_stress_result"] = bridge_out["stress_result"]
-                st.success("Confirmed AI scenario executed deterministically! Switch to Stress Risk AI or Section 5 to inspect impact.")
+                st.success("Confirmed AI scenario executed deterministically! Switch to Tab 4 (Risk & Stress Analyst) or Tab 5 (Critical Reviewer).")
                 st.json(bridge_out["stress_result"])
 
     with tab_t:
@@ -822,46 +827,53 @@ def render_ai_intelligence_center() -> None:
         if impact is None:
             st.info("Simulate a trade in Section 4 first to enable Explain Latest Trade.")
         elif st.button("Explain Latest Trade"):
-            st.session_state["ai_results"]["trade"] = generate_trade_analysis(
-                impact,
-                active_portfolio=port,
-                manual_raw_response=manual_arg,
-            )
+            with st.spinner("Running AI Trade Analyst..."):
+                st.session_state["ai_results"]["trade"] = generate_trade_analysis(
+                    impact,
+                    active_portfolio=port,
+                    manual_raw_response=manual_arg,
+                )
         _display_ai_outcome("trade", port)
 
     with tab_s:
         s_res = st.session_state.get("last_stress_result")
         s_def = st.session_state.get("last_stress_scenario")
         if s_res is None or s_def is None:
-            st.info("Run a stress test in Section 5 (or confirm an AI scenario above) to enable Analyze Stress-Test Results.")
+            st.info("Run a stress test in Section 5 (or confirm an AI scenario in Tab 2) to enable Analyze Stress-Test Results.")
         elif st.button("Analyze Stress-Test Results"):
-            st.session_state["ai_results"]["stress"] = generate_stress_analysis(
-                port,
-                s_def,
-                s_res,
-                manual_raw_response=manual_arg,
-            )
+            with st.spinner("Running AI Risk & Stress Analyst..."):
+                st.session_state["ai_results"]["stress"] = generate_stress_analysis(
+                    port,
+                    s_def,
+                    s_res,
+                    manual_raw_response=manual_arg,
+                )
         _display_ai_outcome("stress", port)
 
-    with tab_q:
-        q_default = "Why is my portfolio risky and which investment restrictions am I violating?"
-        question = st.text_input("Ask Your Portfolio", value=q_default, key="ai_ask_q")
-        if st.button("Ask Portfolio AI"):
-            st.session_state["ai_results"]["ask"] = answer_portfolio_question(
-                port,
-                question,
-                manual_raw_response=manual_arg,
-            )
-        _display_ai_outcome("ask", port)
+    with tab_crit:
+        if st.button("Run Critical Contradiction Review"):
+            with st.spinner("Synthesizing cross-component contradictions..."):
+                st.session_state["ai_results"]["critical"] = generate_critical_review(
+                    portfolio=port,
+                    trade_impact=st.session_state.get("last_trade_impact"),
+                    stress_result=st.session_state.get("last_stress_result"),
+                    manual_raw_response=manual_arg,
+                )
+        crit_res = st.session_state["ai_results"].get("critical")
+        if crit_res:
+            with st.expander("Deterministic Cross-Component Tensions Passed to Reviewer"):
+                st.json(crit_res["context"].get("detected_tensions", []))
+        _display_ai_outcome("critical", port)
 
     with tab_r:
         if st.button("Generate Executive Report"):
-            st.session_state["ai_results"]["report"] = generate_executive_report(
-                portfolio=port,
-                trade_impact=st.session_state.get("last_trade_impact"),
-                stress_result=st.session_state.get("last_stress_result"),
-                manual_raw_response=manual_arg,
-            )
+            with st.spinner("Drafting 12-Section Executive Portfolio Summary..."):
+                st.session_state["ai_results"]["report"] = generate_executive_report(
+                    portfolio=port,
+                    trade_impact=st.session_state.get("last_trade_impact"),
+                    stress_result=st.session_state.get("last_stress_result"),
+                    manual_raw_response=manual_arg,
+                )
         rep_res = st.session_state["ai_results"].get("report")
         _display_ai_outcome("report", port)
         if rep_res and rep_res["validation"].is_valid and rep_res["envelope"].parsed_json:
@@ -873,6 +885,18 @@ def render_ai_intelligence_center() -> None:
                 file_name=f"executive_report_{active_sig}.md",
                 mime="text/markdown",
             )
+
+    with tab_q:
+        q_default = "Why is my portfolio risky and which investment restrictions am I violating?"
+        question = st.text_input("Ask Your Portfolio", value=q_default, key="ai_ask_q")
+        if st.button("Ask Portfolio AI"):
+            with st.spinner("Querying Ask Your Portfolio AI..."):
+                st.session_state["ai_results"]["ask"] = answer_portfolio_question(
+                    port,
+                    question,
+                    manual_raw_response=manual_arg,
+                )
+        _display_ai_outcome("ask", port)
 
 
 def main() -> None:
