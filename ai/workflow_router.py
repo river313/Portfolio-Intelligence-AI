@@ -127,3 +127,36 @@ def parse_trade_workflow_intent(query: str, portfolio: Portfolio) -> Optional[Di
         "missing_fields": missing,
         "requires_human_confirmation": True,
     }
+
+
+def detect_analytical_workflow_route(query: str, portfolio: Portfolio) -> Dict[str, Any]:
+    """
+    Classify user queries into bounded, grounded workflow routes without over-triggering
+    unnecessary configuration steps on simple factual Q&A.
+    Returns dict with `route` in {TRADE_SIMULATION, COMPREHENSIVE_PORTFOLIO, RISK_ANALYSIS,
+    CORPORATE_RESEARCH, EXECUTIVE_REPORT, SIMPLE_QA} and prepopulated parameters.
+    """
+    trade_intent = parse_trade_workflow_intent(query, portfolio)
+    if trade_intent is not None:
+        return {
+            "route": "TRADE_SIMULATION",
+            "trade_intent": trade_intent,
+            "original_query": query.strip(),
+        }
+
+    q_up = (query or "").upper()
+    tickers = _find_tickers(q_up)
+
+    if re.search(r"\b(EXECUTIVE REPORT|BOARD REPORT|PORTFOLIO REPORT|WRITE A REPORT)\b", q_up):
+        return {"route": "EXECUTIVE_REPORT", "original_query": query.strip()}
+
+    if re.search(r"\b(COMPREHENSIVE|FULL PORTFOLIO|ANALYZE MY PORTFOLIO|PORTFOLIO ANALYSIS|EVALUATE MY PORTFOLIO|REVIEW MY PORTFOLIO)\b", q_up):
+        return {"route": "COMPREHENSIVE_PORTFOLIO", "original_query": query.strip(), "tickers": tickers}
+
+    if re.search(r"\b(STRESS TEST|STRESS-TEST|SCENARIO LOSS|VAR|VALUE AT RISK|CONCENTRATION|UNDERSTAND MY RISK|PORTFOLIO RISK|CRITICAL REVIEW|CONTRADICTION)\b", q_up):
+        return {"route": "RISK_ANALYSIS", "original_query": query.strip(), "ticker": tickers[0] if tickers else "IREN"}
+
+    if tickers and re.search(r"\b(10-K|FILING|DCF|INTRINSIC|VALUATION|RESEARCH|FUNDAMENTAL|BUFFETT|GRAHAM|BURRY)\b", q_up):
+        return {"route": "CORPORATE_RESEARCH", "original_query": query.strip(), "ticker": tickers[0]}
+
+    return {"route": "SIMPLE_QA", "original_query": query.strip(), "tickers": tickers}

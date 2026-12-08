@@ -107,7 +107,7 @@ def chart_asset_class_allocation(analytics: Dict[str, Any]) -> go.Figure:
 
 
 def chart_weight_vs_risk_contribution(analytics: Dict[str, Any]) -> go.Figure:
-    """Grouped bar comparing Capital Weight (%) vs Risk Contribution (%) for risky holdings."""
+    """Grouped horizontal bar comparing Capital Weight (%) vs Risk Contribution (%) for risky holdings."""
     weights = analytics.get("weights", {})
     rc = analytics.get("risk_contributions_pct", {})
     tickers = [t for t in rc.keys() if weights.get(t, 0.0) > 1e-6 or abs(rc.get(t, 0.0)) > 1e-4]
@@ -116,17 +116,18 @@ def chart_weight_vs_risk_contribution(analytics: Dict[str, Any]) -> go.Figure:
         fig.add_annotation(text="No risky market holdings — 100% Cash carries 0% modeled price volatility.", showarrow=False, font=dict(color=COLORS["text_secondary"]))
         return _apply_layout(fig, "Weight vs. Risk Contribution", height=320)
 
+    tickers.sort(key=lambda t: float(rc.get(t, 0.0)))
     w_vals = [round(weights.get(t, 0.0) * 100.0, 2) for t in tickers]
     r_vals = [round(rc.get(t, 0.0), 2) for t in tickers]
     fig = go.Figure(
         data=[
-            go.Bar(name="Capital Weight (%)", x=tickers, y=w_vals, marker_color=COLORS["accent"]),
-            go.Bar(name="Risk Contribution (%)", x=tickers, y=r_vals, marker_color=COLORS["warning"]),
+            go.Bar(name="Capital Weight (%)", y=tickers, x=w_vals, orientation="h", marker_color=COLORS["accent"], hovertemplate="%{y} Weight: %{x:.2f}%<extra></extra>"),
+            go.Bar(name="Risk Contribution (%)", y=tickers, x=r_vals, orientation="h", marker_color=COLORS["warning"], hovertemplate="%{y} Risk Share: %{x:.2f}%<extra></extra>"),
         ]
     )
     fig.update_layout(barmode="group")
-    fig.update_yaxes(title="Share (%)")
-    return _apply_layout(fig, "Capital Weight vs. Modeled Variance Contribution", height=340)
+    fig.update_xaxes(title="Share (%)", range=[0, max(w_vals + r_vals + [10.0]) * 1.18])
+    return _apply_layout(fig, "Capital Weight vs. Modeled Variance Contribution", height=max(290, 68 * len(tickers) + 100))
 
 
 def chart_historical_performance(series: Dict[str, Any]) -> go.Figure:

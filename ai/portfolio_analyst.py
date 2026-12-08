@@ -28,6 +28,68 @@ def is_analysis_stale(analysis_result: Dict[str, Any], active_portfolio: Portfol
     return sig != compute_portfolio_signature(active_portfolio)
 
 
+def _run_with_bounded_correction(
+    task_type: str,
+    sys_p: str,
+    usr_p: str,
+    ctx: Dict[str, Any],
+    model: Optional[str],
+    manual_raw_response: Optional[str],
+    transport_fn: Optional[TransportFn],
+    extra_allowlist: Optional[list] = None,
+) -> tuple[AIResponseEnvelope, ValidationReport, Dict[str, Any]]:
+    """Run generation + strict validation, allowing at most one bounded corrective retry on REJECTED."""
+    if manual_raw_response is not None:
+        env = ingest_manual_protocol_response(manual_raw_response)
+    else:
+        env = call_genai_chat(sys_p, usr_p, model=model, transport_fn=transport_fn)
+
+    val = validate_ai_response(
+        task_type,
+        env,
+        ctx,
+        active_portfolio_signature=ctx["portfolio_signature"],
+        extra_allowlist=extra_allowlist,
+    )
+    initial_errors = list(val.errors)
+    retry_attempted = False
+    retry_recovered = False
+
+    if (
+        manual_raw_response is None
+        and env.status == "OK"
+        and val.status == "REJECTED"
+        and get_rate_limit_status()["remaining_last_60s"] > 0
+    ):
+        retry_attempted = True
+        fix_usr = (
+            f"{usr_p}\n\n"
+            f"VALIDATOR REJECTION FEEDBACK (CORRECTIVE RETRY 1/1):\n"
+            f"Your previous JSON output was rejected for these exact reasons: {val.errors}.\n"
+            f"Do NOT calculate or convert units mentally into unprinted dollar figures or percentages "
+            f"(for example quote fee drag in bps rather than multiplying into unprinted dollars). "
+            f"Fix ONLY the rejected claims while preserving the exact JSON schema."
+        )
+        retry_env = call_genai_chat(sys_p, fix_usr, model=model, transport_fn=transport_fn)
+        retry_val = validate_ai_response(
+            task_type,
+            retry_env,
+            ctx,
+            active_portfolio_signature=ctx["portfolio_signature"],
+            extra_allowlist=extra_allowlist,
+        )
+        env = retry_env
+        val = retry_val
+        retry_recovered = val.is_valid
+
+    return env, val, {
+        "attempted": retry_attempted,
+        "recovered": retry_recovered,
+        "initial_errors": initial_errors,
+        "final_status": val.status,
+    }
+
+
 def generate_portfolio_analysis(
     portfolio: Portfolio,
     scenario_loss_pct: Optional[float] = None,
@@ -39,17 +101,8 @@ def generate_portfolio_analysis(
     """Generate and validate dual-level portfolio intelligence for the active portfolio."""
     ctx = build_portfolio_context(portfolio, scenario_loss_pct=scenario_loss_pct, turnover_pct=turnover_pct)
     sys_p, usr_p = portfolio_analysis_prompts(ctx)
-
-    if manual_raw_response is not None:
-        env = ingest_manual_protocol_response(manual_raw_response)
-    else:
-        env = call_genai_chat(sys_p, usr_p, model=model, transport_fn=transport_fn)
-
-    val = validate_ai_response(
-        "portfolio_analysis",
-        env,
-        ctx,
-        active_portfolio_signature=ctx["portfolio_signature"],
+    env, val, audit = _run_with_bounded_correction(
+        "portfolio_analysis", sys_p, usr_p, ctx, model, manual_raw_response, transport_fn
     )
     return {
         "task_type": "portfolio_analysis",
@@ -58,6 +111,7 @@ def generate_portfolio_analysis(
         "validation": val,
         "context": ctx,
         "manual_prompt_bundle": env.manual_prompt_bundle,
+        "corrective_audit": audit,
     }
 
 
@@ -101,48 +155,16 @@ def answer_portfolio_question(
     from ai.context_builder import _extract_numeric_allowlist
     extra_nums = _extract_numeric_allowlist(extra)
     sys_p, usr_p = ask_portfolio_prompts(ctx, question, extra_engine_result=extra or None)
-
-    if manual_raw_response is not None:
-        env = ingest_manual_protocol_response(manual_raw_response)
-    else:
-        env = call_genai_chat(sys_p, usr_p, model=model, transport_fn=transport_fn)
-
-    val = validate_ai_response(
+    env, val, audit = _run_with_bounded_correction(
         "ask_portfolio",
-        env,
+        sys_p,
+        usr_p,
         ctx,
-        active_portfolio_signature=ctx["portfolio_signature"],
+        model,
+        manual_raw_response,
+        transport_fn,
         extra_allowlist=extra_nums,
     )
-    initial_errors = list(val.errors)
-    retry_attempted = False
-    retry_recovered = False
-
-    if (
-        manual_raw_response is None
-        and env.status == "OK"
-        and val.status == "REJECTED"
-        and get_rate_limit_status()["remaining_last_60s"] > 0
-    ):
-        retry_attempted = True
-        fix_usr = (
-            f"{usr_p}\n\n"
-            f"VALIDATOR REJECTION FEEDBACK (CORRECTIVE RETRY 1/1):\n"
-            f"Your previous JSON output was rejected for these exact reasons: {val.errors}.\n"
-            f"Do NOT calculate or write any summed, rounded, or unprinted numbers/percentages not literally "
-            f"present in the JSON input above. Fix ONLY the rejected claims while preserving the exact JSON schema."
-        )
-        retry_env = call_genai_chat(sys_p, fix_usr, model=model, transport_fn=transport_fn)
-        retry_val = validate_ai_response(
-            "ask_portfolio",
-            retry_env,
-            ctx,
-            active_portfolio_signature=ctx["portfolio_signature"],
-            extra_allowlist=extra_nums,
-        )
-        env = retry_env
-        val = retry_val
-        retry_recovered = val.is_valid
 
     return {
         "task_type": "ask_portfolio",
@@ -152,10 +174,5 @@ def answer_portfolio_question(
         "validation": val,
         "extra_engine_lookup": extra,
         "manual_prompt_bundle": env.manual_prompt_bundle,
-        "corrective_audit": {
-            "attempted": retry_attempted,
-            "recovered": retry_recovered,
-            "initial_errors": initial_errors,
-            "final_status": val.status,
-        },
+        "corrective_audit": audit,
     }

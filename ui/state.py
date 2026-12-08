@@ -1,5 +1,5 @@
 """
-ui/state.py — Shared Session State Management, 5+2 Navigation & Stale AI Detection
+ui/state.py — Shared Session State Management, 5+2 Navigation, Guided Flow & Stale Detection
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def build_default_demo_portfolio() -> Portfolio:
 
 
 def ensure_session_state() -> None:
-    """Initialize shared portfolio, simulation, stress, AI cache, and request locks."""
+    """Initialize shared portfolio, simulation, stress, AI cache, guided state, and locks."""
     if "active_portfolio" not in st.session_state:
         st.session_state["active_portfolio"] = build_default_demo_portfolio()
     if "last_trade_impact" not in st.session_state:
@@ -75,13 +75,21 @@ def ensure_session_state() -> None:
         st.session_state["routed_trade_simulation"] = None
     if "ai_explanation_mode" not in st.session_state:
         st.session_state["ai_explanation_mode"] = "Both (Plain-English & Institutional)"
+    if "guided_portfolio_active" not in st.session_state:
+        st.session_state["guided_portfolio_active"] = False
+    if "guided_portfolio_bundle" not in st.session_state:
+        st.session_state["guided_portfolio_bundle"] = None
+    if "guided_scroll_to_results" not in st.session_state:
+        st.session_state["guided_scroll_to_results"] = False
+    if "guided_exec_statuses" not in st.session_state:
+        st.session_state["guided_exec_statuses"] = {}
 
 
 def set_active_portfolio(new_portfolio: Portfolio, preserve_ai: bool = False) -> None:
     """
     Update the active portfolio and clear dependent simulated trade / stress state.
-    Previously generated AI results are kept with their old portfolio_signature so stale
-    indicators automatically trigger.
+    Previously generated AI results and guided bundles keep their old portfolio_signature
+    so explicit STALE warnings trigger automatically.
     """
     st.session_state["active_portfolio"] = new_portfolio
     st.session_state["last_trade_impact"] = None
@@ -92,11 +100,13 @@ def set_active_portfolio(new_portfolio: Portfolio, preserve_ai: bool = False) ->
 
 
 def reset_new_ai_session() -> None:
-    """Navigate to AI Workspace and reset active composer/router drafts cleanly."""
+    """Navigate to AI Workspace and reset active composer/guided draft cleanly."""
     st.session_state["nav_section"] = "AI Workspace"
     st.session_state["ws_question_input"] = ""
     st.session_state["pending_workflow_intent"] = None
     st.session_state["routed_trade_simulation"] = None
+    st.session_state["guided_portfolio_active"] = False
+    st.session_state["guided_scroll_to_results"] = False
 
 
 def get_active_signature() -> str:
@@ -109,3 +119,10 @@ def get_slot_staleness(slot_key: str) -> bool:
     if not res:
         return False
     return res.get("portfolio_signature") != get_active_signature()
+
+
+def is_guided_bundle_stale(bundle: dict | None) -> bool:
+    """Return True if a stored guided briefing bundle reflects an outdated portfolio signature."""
+    if not bundle:
+        return False
+    return bundle.get("portfolio_signature") != get_active_signature()

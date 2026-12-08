@@ -16,7 +16,7 @@ from ai.client import AIResponseEnvelope
 from ai.corporate_analyst import execute_confirmed_scenario_proposal, generate_corporate_research
 from ai.output_validator import ValidationReport
 from ai.portfolio_analyst import answer_portfolio_question
-from ai.workflow_router import parse_trade_workflow_intent
+from ai.workflow_router import detect_analytical_workflow_route, parse_trade_workflow_intent
 from core.corporate_dcf import calculate_fcff_dcf, run_company_proforma, run_dcf_sensitivity
 from core.mandate_engine import get_mandate_presets
 from core.models import ScenarioDefinition
@@ -28,6 +28,12 @@ from core.portfolio_engine import (
 from core.scenario_bridge import run_corporate_to_portfolio_stress
 from core.trade_simulator import simulate_trade
 from ui import charts
+from ui.analysis_flows import (
+    execute_portfolio_guided_analysis,
+    get_checklist_options,
+    render_progress_status_panel,
+)
+from ui.briefing import render_portfolio_briefing
 from ui.formatting import (
     build_executive_report_pdf,
     escape_markdown_dollars,
@@ -56,6 +62,7 @@ from ui.state import (
     ensure_session_state,
     get_active_signature,
     get_slot_staleness,
+    is_guided_bundle_stale,
     set_active_portfolio,
 )
 
@@ -137,6 +144,87 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
         self.assertEqual(r2["missing_fields"], [])
 
         self.assertIsNone(parse_trade_workflow_intent("Why is my portfolio failing its issuer limit?", p))
+
+        # Comprehensive analytical routing
+        self.assertEqual(
+            detect_analytical_workflow_route("What happens if I buy $50,000 more of IREN?", p)["route"],
+            "TRADE_SIMULATION",
+        )
+        self.assertEqual(
+            detect_analytical_workflow_route("Analyze my portfolio performance, risk, and restrictions", p)["route"],
+            "COMPREHENSIVE_PORTFOLIO",
+        )
+        self.assertEqual(
+            detect_analytical_workflow_route("Research IREN valuation and 10-K risks", p)["route"],
+            "CORPORATE_RESEARCH",
+        )
+        self.assertEqual(
+            detect_analytical_workflow_route("Understand my risk and stress test losses", p)["route"],
+            "RISK_ANALYSIS",
+        )
+        self.assertEqual(
+            detect_analytical_workflow_route("What is my current cash weight?", p)["route"],
+            "SIMPLE_QA",
+        )
+
+    def test_dynamic_checklists_guided_briefing_and_stale_bundle(self) -> None:
+        # Dynamic checklist mandatory locks & capability gating
+        cp = get_checklist_options("portfolio_analysis")
+        self.assertIn("Investment restrictions", cp["locked_mandatory"])
+
+        ct_iren = get_checklist_options("trade_simulation", target_ticker="IREN")
+        self.assertNotIn("Corporate valuation", ct_iren["unavailable_notes"])
+        ct_jpm = get_checklist_options("trade_simulation", target_ticker="JPM")
+        self.assertIn("Corporate valuation", ct_jpm["unavailable_notes"])
+
+        cc_jpm = get_checklist_options("corporate_research", target_ticker="JPM")
+        self.assertIn("Intrinsic valuation", cc_jpm["unavailable_notes"])
+        self.assertIn("Valuation sensitivity", cc_jpm["unavailable_notes"])
+
+        cr = get_checklist_options("risk_analysis")
+        self.assertIn("Investment mandate compliance", cr["locked_mandatory"])
+
+        # Horizontal risk bar chart verified
+        p = build_default_demo_portfolio()
+        an = analyze_portfolio(p)
+        hfig = charts.chart_weight_vs_risk_contribution(an)
+        self.assertTrue(all(tr.orientation == "h" for tr in hfig.data))
+
+        # Guided execution & 9-section visual briefing + stale detection
+        fake_ss = _SessionDict()
+        with patch.object(st, "session_state", fake_ss):
+            ensure_session_state()
+            sig = get_active_signature()
+            fake_ss["ai_results"]["portfolio_analysis"] = _mock_ai_entry(
+                sig,
+                {
+                    "beginner_summary": "Portfolio totals $1,000,000.00 with 8.50% net return.",
+                    "professional_analysis": "Detailed institutional breakdown.",
+                    "key_metrics_explained": {"Sharpe": "0.308 forward Sharpe"},
+                    "concentration_and_risk_drivers": ["IREN 5.00% drives 32.42% variance."],
+                    "mandate_assessment": "NON-COMPLIANT due to AAPL 10.00% vs 8.00% cap.",
+                    "limitations": ["ETF look-through unavailable."],
+                },
+            )
+            bundle = execute_portfolio_guided_analysis(
+                portfolio=p,
+                selected_areas=cp["areas"],
+                preferences={"objective": "Balanced Growth & Income", "horizon": "Medium-Term (3-5 Years)", "risk_tolerance": "Moderate", "depth": "Standard Briefing"},
+                force_refresh_ai=False,
+            )
+            self.assertEqual(len(bundle["execution_steps"]), 5)
+            self.assertEqual(bundle["execution_steps"][0]["status"], "Completed")
+            self.assertEqual(bundle["execution_steps"][1]["status"], "Completed")
+            self.assertEqual(bundle["execution_steps"][4]["status"], "Completed")
+            self.assertFalse(is_guided_bundle_stale(bundle))
+
+            render_progress_status_panel(bundle["execution_steps"])
+            render_portfolio_briefing(bundle)
+
+            # Mutating active portfolio marks the guided bundle STALE
+            p2 = build_portfolio_from_target_weights("P2", "Changed", 1_000_000.0, {"SPY": 0.90, "CASH": 0.10})
+            set_active_portfolio(p2)
+            self.assertTrue(is_guided_bundle_stale(bundle))
 
     def test_bounded_corrective_retry_audit(self) -> None:
         p = build_default_demo_portfolio()
