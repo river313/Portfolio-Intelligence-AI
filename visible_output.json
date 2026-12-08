@@ -1,0 +1,798 @@
+{
+  "system_name": "Portfolio Intelligence AI",
+  "course": "FIN 43900 \u2014 Applied Financial Modeling & Corporate Valuation (Fall 2026, Purdue University)",
+  "author": "Elliot Rivera",
+  "disclosures": {
+    "ai_use_disclosure": "Developed with AI assistance: Google Gemini / Antigravity assisted with repository analysis, modular engineering, and verification scripts; Purdue GenAI Studio (gpt-oss:120b) powers guarded qualitative filing risk, portfolio, trade, critical review, Q&A, and executive report narratives. All financial rules, parameters, validation checks, locked predictions, and final committee judgments belong solely to Elliot Rivera.",
+    "academic_disclaimer": "Educational capstone demonstration for FIN 43900 at Purdue University. Not investment advice, fiduciary counsel, or a solicitation to buy or sell any security."
+  },
+  "reproducibility_anchors": {
+    "as_of_date": "2026-12-04",
+    "frozen_app_tag": "phase3-freeze-6b396e1",
+    "frozen_app_commit": "6b396e105a94c608619f1a4677d1623b6b22a6e4",
+    "reproducibility_fix_commit": "2a037b7fbbbb04dd3d1b3cfde90b1f00791be1da",
+    "locked_prediction_commit": "9d5c495b5f903eae48e37fe54f192bd98d8a651b",
+    "locked_prediction_timestamp": "2026-12-08T17:39:36-05:00",
+    "locked_prediction_github_url": "https://github.com/river313/Portfolio-Intelligence-AI/blob/9d5c495b5f903eae48e37fe54f192bd98d8a651b/docs/locked-changed-input-record.md",
+    "github_repository_url": "https://github.com/river313/Portfolio-Intelligence-AI"
+  },
+  "baseline_portfolio_pi_demo_01": {
+    "portfolio_id": "PI-DEMO-01",
+    "portfolio_name": "Balanced Institutional Portfolio",
+    "total_value_usd": 1000000.0,
+    "weights": {
+      "CASH": 0.1,
+      "SPY": 0.5,
+      "IEF": 0.25,
+      "AAPL": 0.1,
+      "IREN": 0.05
+    },
+    "modeled_forward": {
+      "gross_expected_return_pct": 8.69,
+      "sleeve_expense_bps": 8.47,
+      "advisory_fee_bps": 10.0,
+      "total_fee_drag_bps": 18.48,
+      "net_expected_return_pct": 8.5,
+      "expected_annual_dollar_gain": 85019.17,
+      "annualized_volatility_pct": 15.03,
+      "forward_sharpe_ratio": 0.308,
+      "capm_params": {
+        "risk_free_dgs10_pct": 5.08,
+        "cash_rate_fedfunds_pct": 3.88,
+        "erp_pct": 4.5,
+        "beta_window": "2021-11-30 to 2026-11-30 (60 monthly returns)"
+      },
+      "disclosure": "Modeled CAPM/yield estimates assuming static holdings; NOT guaranteed returns."
+    },
+    "historical_trailing": {
+      "source_mode": "LOCAL_YFINANCE_CACHE (aligned_monthly_adj_close.csv)",
+      "window": "2021-11-30 to 2026-11-30 (60 monthly returns)",
+      "rebalancing_assumption": "Constant-weight monthly rebalanced simulation on dividend/split-adjusted prices; NOT realized user returns.",
+      "historical_ann_arith_return_pct": 11.15,
+      "historical_cagr_pct": 10.52,
+      "historical_ann_volatility_pct": 15.03,
+      "historical_sharpe_ratio": 0.484,
+      "historical_max_drawdown_pct": -22.81,
+      "historical_path_note": "Computed from gitignored local 60-month return series.",
+      "benchmark_ticker": "SPY",
+      "portfolio_beta_vs_benchmark": 0.894,
+      "benchmark_ann_arith_return_pct": 12.08,
+      "benchmark_cagr_pct": 11.46,
+      "benchmark_ann_volatility_pct": 15.55
+    },
+    "parametric_downside_risk": {
+      "fifth_percentile_net_return_pct": -16.22,
+      "one_year_95_var_pct": 16.22,
+      "prob_loss_exceeding_threshold_pct": 10.91
+    },
+    "risk_contributions_pct": {
+      "SPY": 47.83,
+      "IEF": 7.26,
+      "AAPL": 12.49,
+      "IREN": 32.42
+    },
+    "mandate_verdict": "NON-COMPLIANT (1 mandatory rule failure(s))",
+    "mandatory_failures": [
+      "Direct Single-Issuer / Single-Stock Ceiling"
+    ],
+    "objective_failures": [],
+    "unavailable_checks": [
+      "Total Underlying Look-Through Exposure",
+      "Maximum Scenario Loss Limit"
+    ]
+  },
+  "corporate_valuations_snapshot": {
+    "IREN": {
+      "ticker": "IREN",
+      "as_of_date": "2026-12-04",
+      "dcf_supported": true,
+      "refusal_reason": null,
+      "market_price": 14.479999542236328,
+      "fcff_base_per_share": 8.26,
+      "fcff_bull_per_share": 21.27,
+      "fcff_bear_per_share": 0.11,
+      "fcfe_base_per_share": -5.31,
+      "enterprise_value_m": 5194.79,
+      "equity_value_m": 3253.64,
+      "net_debt_m": 1941.15,
+      "shares_m": 394.058648,
+      "wacc": 0.1,
+      "terminal_growth": 0.025,
+      "balance_sheet_balanced": true,
+      "max_bs_gap_m": 0.0,
+      "dcf_upside_downside_pct": -42.96,
+      "methodology_note": "DCF valuation upside/downside is an intrinsic value gap vs. market price, NOT a 1-year expected annual return."
+    },
+    "AAPL": {
+      "ticker": "AAPL",
+      "as_of_date": "2026-12-04",
+      "dcf_supported": true,
+      "refusal_reason": null,
+      "market_price": 345.8699951171875,
+      "fcff_base_per_share": 181.26,
+      "fcff_bull_per_share": 209.91,
+      "fcff_bear_per_share": 145.93,
+      "fcfe_base_per_share": 167.72,
+      "enterprise_value_m": 2612840.07,
+      "equity_value_m": 2668208.07,
+      "net_debt_m": -55368.0,
+      "shares_m": 14720.306,
+      "wacc": 0.09,
+      "terminal_growth": 0.03,
+      "balance_sheet_balanced": true,
+      "max_bs_gap_m": 0.0,
+      "dcf_upside_downside_pct": -47.59,
+      "methodology_note": "DCF valuation upside/downside is an intrinsic value gap vs. market price, NOT a 1-year expected annual return."
+    },
+    "JPM": {
+      "ticker": "JPM",
+      "as_of_date": "2026-12-04",
+      "dcf_supported": false,
+      "refusal_reason": "REFUSED (Unsupported Financial Institution): JPMorgan Chase (JPM) is a commercial bank; deposits act as operating financing and industrial CapEx / working capital tags are absent. Standard industrial FCFF DCF is methodologically invalid.",
+      "market_price": 317.8500061035156,
+      "fcff_base_per_share": null,
+      "fcff_bull_per_share": null,
+      "fcff_bear_per_share": null,
+      "fcfe_base_per_share": null,
+      "enterprise_value_m": null,
+      "equity_value_m": null,
+      "net_debt_m": null,
+      "shares_m": null,
+      "wacc": null,
+      "terminal_growth": null,
+      "balance_sheet_balanced": null,
+      "max_bs_gap_m": null,
+      "dcf_upside_downside_pct": null,
+      "methodology_note": "DCF valuation upside/downside is an intrinsic value gap vs. market price, NOT a 1-year expected annual return."
+    },
+    "IREN_sensitivity": {
+      "ticker": "IREN",
+      "base_vps": 8.26,
+      "base_wacc": 0.1,
+      "drivers": {
+        "gross_margin": {
+          "low": 5.96,
+          "high": 10.76,
+          "span": 4.8,
+          "step": 0.05
+        },
+        "revenue_growth_shift": {
+          "low": 2.24,
+          "high": 15.95,
+          "span": 13.71,
+          "step": 0.05
+        },
+        "capex_multiplier_0.8_1.2": {
+          "low": 3.54,
+          "high": 12.98,
+          "span": 9.44
+        },
+        "wacc_pm_100bps": {
+          "low": 5.22,
+          "high": 12.28,
+          "span": 7.06
+        },
+        "wacc_pm_200bps": {
+          "low": 2.85,
+          "high": 17.83,
+          "span": 14.98
+        }
+      }
+    }
+  },
+  "locked_changed_input_record": {
+    "prediction_lock_commit": "9d5c495b5f903eae48e37fe54f192bd98d8a651b",
+    "scenario": {
+      "scenario_id": "locked_iren_cost_capex_rate_shock",
+      "label": "Locked Changed-Input Record (IREN GM 64%, Rev -8pp, CapEx 1.10x, DGS10 +75bps, Equity -6%)",
+      "target_ticker": "IREN",
+      "gross_margin_override": 0.64,
+      "revenue_growth_shift_pp": -0.08,
+      "capex_multiplier": 1.1,
+      "dgs10_shift_bps": 75.0,
+      "equity_market_shock_pct": -0.06
+    },
+    "proforma_checks": [
+      {
+        "year": 2027,
+        "gap": 1.8189894035458565e-12,
+        "min_cash_pass": true,
+        "cash": 1463.9475477939732,
+        "assets": 13560.727012920002,
+        "liab_equity": 13560.72701292
+      },
+      {
+        "year": 2028,
+        "gap": 1.8189894035458565e-12,
+        "min_cash_pass": true,
+        "cash": 500.0,
+        "assets": 13510.68397515396,
+        "liab_equity": 13510.683975153957
+      },
+      {
+        "year": 2029,
+        "gap": 0.0,
+        "min_cash_pass": true,
+        "cash": 500.0,
+        "assets": 13792.989195749455,
+        "liab_equity": 13792.989195749455
+      },
+      {
+        "year": 2030,
+        "gap": 1.8189894035458565e-12,
+        "min_cash_pass": true,
+        "cash": 500.0,
+        "assets": 13712.331590009573,
+        "liab_equity": 13712.331590009571
+      },
+      {
+        "year": 2031,
+        "gap": 1.8189894035458565e-12,
+        "min_cash_pass": false,
+        "cash": 282.66249036374086,
+        "assets": 13307.166712781953,
+        "liab_equity": 13307.166712781951
+      }
+    ],
+    "dcf_result": null,
+    "dcf_refusal_reason": "MODEL REFUSAL (IREN): Cash $282.66M < min floor $500.00M in FY2031E.",
+    "stress_bridge_result": {
+      "corporate_validation_passed": false,
+      "corporate_error": "MODEL REFUSAL (IREN): Cash $282.66M < min floor $500.00M in FY2031E.",
+      "portfolio_scenario_status": "UNAVAILABLE",
+      "portfolio_dollar_impact": null,
+      "portfolio_pct_impact": null,
+      "methodology_note": "Corporate pro-forma or DCF validation failed under scenario parameters; propagated as UNAVAILABLE to portfolio and committee checks."
+    },
+    "mandate_with_locked_scenario": {
+      "overall_verdict": "NON-COMPLIANT (1 mandatory rule failure(s))",
+      "mandatory_compliant": false,
+      "mandatory_failures": [
+        "Direct Single-Issuer / Single-Stock Ceiling"
+      ],
+      "objective_failures": [],
+      "unavailable_checks": [
+        "Total Underlying Look-Through Exposure",
+        "Maximum Scenario Loss Limit"
+      ]
+    }
+  },
+  "cross_component_and_contradiction_evidence": {
+    "committee_demo_case": {
+      "trade": "BUY $60,000 IREN funded by SELL SPY (Capstone Committee Demo Mandate)",
+      "trade_deltas": {
+        "total_value_usd": -120.12,
+        "investment_value_ex_contrib_usd": -120.12,
+        "cash_balance_usd": 0.0,
+        "net_expected_return_pp": 0.93,
+        "expected_annual_dollar_gain_usd": 9284.18,
+        "volatility_pp": 4.36,
+        "forward_sharpe_delta": -0.028,
+        "max_direct_issuer_pp": 1.0,
+        "max_sector_pp": -6.01,
+        "var_95_pp": 6.24,
+        "turnover_pct": 6.01
+      },
+      "reconciliation_ok": true,
+      "post_stress_portfolio_dollar_impact": -59544.2,
+      "post_stress_portfolio_pct_impact": -5.96,
+      "post_stress_iren_shock_pct": -99.24,
+      "integrated_mandate_verdict": "MANDATE PASS / OBJECTIVE BREACH (1 objective breach(es))",
+      "objective_failures": [
+        "Maximum Portfolio Volatility"
+      ],
+      "unavailable_checks": [
+        "Total Underlying Look-Through Exposure"
+      ]
+    },
+    "jpm_bank_dcf_refusal_propagation": {
+      "corporate_validation_passed": false,
+      "corporate_error": "REFUSED (Unsupported Financial Institution): JPMorgan Chase (JPM) is a commercial bank; deposits act as operating financing and industrial CapEx / working capital tags are absent. Standard industrial FCFF DCF is methodologically invalid.",
+      "portfolio_scenario_status": "UNAVAILABLE",
+      "portfolio_dollar_impact": null
+    },
+    "iren_1_15x_capex_liquidity_refusal_propagation": {
+      "corporate_validation_passed": false,
+      "corporate_error": "MODEL REFUSAL (IREN): Cash $402.58M < min floor $500.00M in FY2031E.",
+      "portfolio_scenario_status": "UNAVAILABLE",
+      "portfolio_dollar_impact": null
+    },
+    "pi_demo_01_simulated_iren_trade": {
+      "action": "BUY",
+      "ticker": "IREN",
+      "executed_dollars": 50000.0,
+      "executed_shares": 3453.0388,
+      "execution_unadjusted_price": 14.48,
+      "reconciliation_ok": true,
+      "transaction_cost_usd": 50.0,
+      "deltas": {
+        "total_value_usd": -50.0,
+        "investment_value_ex_contrib_usd": -50.0,
+        "cash_balance_usd": -50050.0,
+        "net_expected_return_pp": 1.06,
+        "expected_annual_dollar_gain_usd": 10547.07,
+        "volatility_pp": 5.19,
+        "forward_sharpe_delta": -0.027,
+        "max_direct_issuer_pp": 0.0,
+        "max_sector_pp": 0.0,
+        "var_95_pp": 7.48,
+        "turnover_pct": 5.0
+      },
+      "post_mandate": {
+        "preset_name": "Custom Balanced Portfolio",
+        "overall_verdict": "NON-COMPLIANT (1 mandatory rule failure(s))",
+        "mandatory_compliant": false,
+        "all_objectives_met": true,
+        "mandatory_failures": [
+          "Direct Single-Issuer / Single-Stock Ceiling"
+        ],
+        "objective_failures": [],
+        "unavailable_checks": [
+          "Total Underlying Look-Through Exposure",
+          "Maximum Scenario Loss Limit"
+        ],
+        "rules": [
+          {
+            "rule_id": "M1_FULL_INVESTMENT",
+            "name": "Weights Sum to 100%",
+            "category": "MANDATORY",
+            "status": "PASS",
+            "actual": "100.00%",
+            "limit": "100.00%",
+            "detail": "Total cash + market positions sum to 100% of portfolio value."
+          },
+          {
+            "rule_id": "M2_LONG_ONLY",
+            "name": "Long-Only Restriction",
+            "category": "MANDATORY",
+            "status": "PASS",
+            "actual": "5.00%",
+            "limit": ">= 0.00%",
+            "detail": "No short positions or negative weights permitted."
+          },
+          {
+            "rule_id": "M3_MIN_CASH",
+            "name": "Minimum Cash Balance",
+            "category": "MANDATORY",
+            "status": "NOT APPLICABLE",
+            "actual": "5.00%",
+            "limit": "0.00% (No Floor)",
+            "detail": "No hard uninvested cash floor configured."
+          },
+          {
+            "rule_id": "M4_RESERVE_FLOOR",
+            "name": "Reserve-Eligible Floor",
+            "category": "MANDATORY",
+            "status": "PASS",
+            "actual": "30.00%",
+            "limit": ">= 3.00%",
+            "detail": "Cash + daily-liquid U.S. sovereign instruments (BIL, IEF)."
+          },
+          {
+            "rule_id": "M5_LIQUIDITY",
+            "name": "5-Day Liquidity Floor",
+            "category": "MANDATORY",
+            "status": "PASS",
+            "actual": "100.00%",
+            "limit": ">= 90.00%",
+            "detail": "Positions redeemable within 5 business days."
+          },
+          {
+            "rule_id": "M6_DIRECT_ISSUER_CAP",
+            "name": "Direct Single-Issuer / Single-Stock Ceiling",
+            "category": "MANDATORY",
+            "status": "FAIL",
+            "actual": "10.00%",
+            "limit": "<= 8.00%",
+            "detail": "Breaching direct issuer(s): Apple Inc. [AAPL] (10.00% > 8.00%, excess $20,004.00); IREN Limited [IREN] (10.00% > 8.00%, excess $20,004.00)."
+          },
+          {
+            "rule_id": "M7_LOOKTHROUGH_ISSUER",
+            "name": "Total Underlying Look-Through Exposure",
+            "category": "LOOKTHROUGH_AUDIT",
+            "status": "UNAVAILABLE",
+            "actual": "Look-through constituent weights unavailable",
+            "limit": "<= 8.00%",
+            "detail": "Pooled ETFs (e.g., SPY/QQQ/ACWI/LQD) hold underlying AAPL/MSFT/NVDA/JPM weights that cannot be verified without constituent holdings data; direct compliance does not prove total economic look-through compliance."
+          },
+          {
+            "rule_id": "M8_EQUITY_CAP",
+            "name": "Maximum Equity Weight",
+            "category": "MANDATORY",
+            "status": "NOT APPLICABLE",
+            "actual": "70.00%",
+            "limit": "100.00% (Uncapped)",
+            "detail": "No equity ceiling configured."
+          },
+          {
+            "rule_id": "M9_SECTOR_CAP",
+            "name": "Maximum Direct Sector Exposure",
+            "category": "OBJECTIVE_PREFERENCE",
+            "status": "NOT APPLICABLE",
+            "actual": "50.00%",
+            "limit": "Uncapped",
+            "detail": "No sector ceiling configured."
+          },
+          {
+            "rule_id": "O1_MAX_VOL",
+            "name": "Maximum Portfolio Volatility",
+            "category": "OBJECTIVE_PREFERENCE",
+            "status": "NOT APPLICABLE",
+            "actual": "20.22%",
+            "limit": "Uncapped",
+            "detail": "No volatility cap configured."
+          },
+          {
+            "rule_id": "O2_RETURN_HURDLE",
+            "name": "Net Expected Return Objective",
+            "category": "OBJECTIVE_PREFERENCE",
+            "status": "PASS",
+            "actual": "9.56%",
+            "limit": ">= 6.50%",
+            "detail": "Modeled CAPM/yield net return (not guaranteed)."
+          },
+          {
+            "rule_id": "O3_SCENARIO_LOSS",
+            "name": "Maximum Scenario Loss Limit",
+            "category": "OBJECTIVE_PREFERENCE",
+            "status": "UNAVAILABLE",
+            "actual": "Scenario not yet evaluated",
+            "limit": "<= 10.00%",
+            "detail": "Corporate-to-portfolio scenario stress must be run (or failed corporate validation)."
+          },
+          {
+            "rule_id": "O4_TURNOVER_CAP",
+            "name": "Proposed Transaction Turnover Limit",
+            "category": "MANDATORY",
+            "status": "PASS",
+            "actual": "5.00%",
+            "limit": "<= 25.00%",
+            "detail": "One-way portfolio turnover generated by proposed trade."
+          }
+        ]
+      }
+    }
+  },
+  "live_purdue_ai_validation_gpt_oss_120b": {
+    "endpoint": "https://genai.rcac.purdue.edu/api",
+    "model": "gpt-oss:120b",
+    "workflows": {
+      "portfolio_analysis": {
+        "feature": "AI Portfolio Analyst",
+        "response_mode": "LIVE_API",
+        "transport_status": "OK",
+        "latency_sec": 15.033,
+        "validation_status": "VALID",
+        "is_valid": true,
+        "corrective_audit": {
+          "attempted": false,
+          "recovered": false,
+          "initial_errors": [],
+          "final_status": "VALID"
+        },
+        "errors": []
+      },
+      "corporate_research_iren": {
+        "feature": "AI Corporate Research Analyst (IREN)",
+        "response_mode": "LIVE_API",
+        "transport_status": "OK",
+        "latency_sec": 21.596,
+        "validation_status": "VALID",
+        "is_valid": true,
+        "corrective_audit": {
+          "attempted": false,
+          "recovered": false,
+          "initial_errors": [],
+          "final_status": "VALID"
+        },
+        "errors": []
+      },
+      "trade_analysis": {
+        "feature": "AI Trade Analyst",
+        "response_mode": "LIVE_API",
+        "transport_status": "OK",
+        "latency_sec": 25.089,
+        "validation_status": "VALID",
+        "is_valid": true,
+        "corrective_audit": null,
+        "errors": []
+      },
+      "stress_analysis_confirmed": {
+        "feature": "AI Risk & Stress Analyst (Confirmed Bridge)",
+        "response_mode": "LIVE_API",
+        "transport_status": "OK",
+        "latency_sec": 13.323,
+        "validation_status": "VALID",
+        "is_valid": true,
+        "corrective_audit": null,
+        "errors": []
+      },
+      "stress_analysis_locked_experiment": {
+        "feature": "AI Risk & Stress Analyst (Locked Experiment)",
+        "response_mode": "LIVE_API",
+        "transport_status": "OK",
+        "latency_sec": 11.742,
+        "validation_status": "VALID",
+        "is_valid": true,
+        "corrective_audit": null,
+        "errors": []
+      },
+      "critical_review": {
+        "feature": "AI Critical Reviewer",
+        "response_mode": "LIVE_API",
+        "transport_status": "OK",
+        "latency_sec": 15.809,
+        "validation_status": "VALID",
+        "is_valid": true,
+        "corrective_audit": null,
+        "errors": []
+      },
+      "ask_your_portfolio": {
+        "feature": "Ask Your Portfolio",
+        "response_mode": "LIVE_API",
+        "transport_status": "OK",
+        "latency_sec": 5.708,
+        "validation_status": "VALID",
+        "is_valid": true,
+        "corrective_audit": {
+          "attempted": false,
+          "recovered": false,
+          "initial_errors": [],
+          "final_status": "VALID"
+        },
+        "errors": []
+      },
+      "executive_report": {
+        "feature": "AI Executive Portfolio Report",
+        "response_mode": "LIVE_API",
+        "transport_status": "OK",
+        "latency_sec": 33.804,
+        "validation_status": "VALID",
+        "is_valid": true,
+        "corrective_audit": {
+          "attempted": true,
+          "recovered": true,
+          "initial_errors": [
+            "Contradiction with mandatory mandate failure: AI claimed 'fully compliant'."
+          ],
+          "final_status": "VALID"
+        },
+        "errors": []
+      }
+    },
+    "load_bearing_10k_to_stress_bridge": {
+      "proposal": {
+        "label": "Stress scenario \u2013 delivery and power constraints",
+        "target_ticker": "IREN",
+        "rationale": "If GPU procurement slows and power\u2011grid approvals lag, revenue growth could fall and margins compress, while capex may rise to secure alternative power sources.",
+        "filing_date": "2026-08-27",
+        "section": "Item 1A",
+        "evidence_quote": "requires access to successive generations of GPUs",
+        "gross_margin_override": 0.3,
+        "revenue_growth_shift_pp": -0.05,
+        "capex_multiplier": 1.2,
+        "dgs10_shift_bps": 50,
+        "equity_market_shock_pct": -0.1
+      },
+      "scenario_definition": {
+        "scenario_id": "AI-PROP-IREN",
+        "label": "Stress scenario \u2013 delivery and power constraints",
+        "target_ticker": "IREN",
+        "gross_margin_override": 0.3,
+        "revenue_growth_shift_pp": -0.05,
+        "capex_multiplier": 1.2,
+        "dgs10_shift_bps": 50,
+        "equity_market_shock_pct": -0.1
+      },
+      "stress_result": {
+        "scenario_id": "AI-PROP-IREN",
+        "label": "Stress scenario \u2013 delivery and power constraints",
+        "as_of_date": "2026-12-04",
+        "target_ticker": "IREN",
+        "corporate_validation_passed": false,
+        "corporate_error": "MODEL REFUSAL (IREN): Cash $-455.67M < min floor $500.00M in FY2029E.",
+        "portfolio_scenario_status": "UNAVAILABLE",
+        "held_weight_pct": 5.0,
+        "held_dollars": 50000.0,
+        "portfolio_dollar_impact": null,
+        "portfolio_pct_impact": null,
+        "mandate_evaluation": {
+          "preset_name": "Custom Balanced Portfolio",
+          "overall_verdict": "NON-COMPLIANT (1 mandatory rule failure(s))",
+          "mandatory_compliant": false,
+          "all_objectives_met": true,
+          "mandatory_failures": [
+            "Direct Single-Issuer / Single-Stock Ceiling"
+          ],
+          "objective_failures": [],
+          "unavailable_checks": [
+            "Total Underlying Look-Through Exposure",
+            "Maximum Scenario Loss Limit"
+          ],
+          "rules": [
+            {
+              "rule_id": "M1_FULL_INVESTMENT",
+              "name": "Weights Sum to 100%",
+              "category": "MANDATORY",
+              "status": "PASS",
+              "actual": "100.00%",
+              "limit": "100.00%",
+              "detail": "Total cash + market positions sum to 100% of portfolio value."
+            },
+            {
+              "rule_id": "M2_LONG_ONLY",
+              "name": "Long-Only Restriction",
+              "category": "MANDATORY",
+              "status": "PASS",
+              "actual": "5.00%",
+              "limit": ">= 0.00%",
+              "detail": "No short positions or negative weights permitted."
+            },
+            {
+              "rule_id": "M3_MIN_CASH",
+              "name": "Minimum Cash Balance",
+              "category": "MANDATORY",
+              "status": "NOT APPLICABLE",
+              "actual": "10.00%",
+              "limit": "0.00% (No Floor)",
+              "detail": "No hard uninvested cash floor configured."
+            },
+            {
+              "rule_id": "M4_RESERVE_FLOOR",
+              "name": "Reserve-Eligible Floor",
+              "category": "MANDATORY",
+              "status": "PASS",
+              "actual": "35.00%",
+              "limit": ">= 3.00%",
+              "detail": "Cash + daily-liquid U.S. sovereign instruments (BIL, IEF)."
+            },
+            {
+              "rule_id": "M5_LIQUIDITY",
+              "name": "5-Day Liquidity Floor",
+              "category": "MANDATORY",
+              "status": "PASS",
+              "actual": "100.00%",
+              "limit": ">= 90.00%",
+              "detail": "Positions redeemable within 5 business days."
+            },
+            {
+              "rule_id": "M6_DIRECT_ISSUER_CAP",
+              "name": "Direct Single-Issuer / Single-Stock Ceiling",
+              "category": "MANDATORY",
+              "status": "FAIL",
+              "actual": "10.00%",
+              "limit": "<= 8.00%",
+              "detail": "Breaching direct issuer(s): Apple Inc. [AAPL] (10.00% > 8.00%, excess $20,000.00)."
+            },
+            {
+              "rule_id": "M7_LOOKTHROUGH_ISSUER",
+              "name": "Total Underlying Look-Through Exposure",
+              "category": "LOOKTHROUGH_AUDIT",
+              "status": "UNAVAILABLE",
+              "actual": "Look-through constituent weights unavailable",
+              "limit": "<= 8.00%",
+              "detail": "Pooled ETFs (e.g., SPY/QQQ/ACWI/LQD) hold underlying AAPL/MSFT/NVDA/JPM weights that cannot be verified without constituent holdings data; direct compliance does not prove total economic look-through compliance."
+            },
+            {
+              "rule_id": "M8_EQUITY_CAP",
+              "name": "Maximum Equity Weight",
+              "category": "MANDATORY",
+              "status": "NOT APPLICABLE",
+              "actual": "65.00%",
+              "limit": "100.00% (Uncapped)",
+              "detail": "No equity ceiling configured."
+            },
+            {
+              "rule_id": "M9_SECTOR_CAP",
+              "name": "Maximum Direct Sector Exposure",
+              "category": "OBJECTIVE_PREFERENCE",
+              "status": "NOT APPLICABLE",
+              "actual": "50.00%",
+              "limit": "Uncapped",
+              "detail": "No sector ceiling configured."
+            },
+            {
+              "rule_id": "O1_MAX_VOL",
+              "name": "Maximum Portfolio Volatility",
+              "category": "OBJECTIVE_PREFERENCE",
+              "status": "NOT APPLICABLE",
+              "actual": "15.03%",
+              "limit": "Uncapped",
+              "detail": "No volatility cap configured."
+            },
+            {
+              "rule_id": "O2_RETURN_HURDLE",
+              "name": "Net Expected Return Objective",
+              "category": "OBJECTIVE_PREFERENCE",
+              "status": "PASS",
+              "actual": "8.50%",
+              "limit": ">= 6.50%",
+              "detail": "Modeled CAPM/yield net return (not guaranteed)."
+            },
+            {
+              "rule_id": "O3_SCENARIO_LOSS",
+              "name": "Maximum Scenario Loss Limit",
+              "category": "OBJECTIVE_PREFERENCE",
+              "status": "UNAVAILABLE",
+              "actual": "Scenario not yet evaluated",
+              "limit": "<= 10.00%",
+              "detail": "Corporate-to-portfolio scenario stress must be run (or failed corporate validation)."
+            }
+          ]
+        },
+        "methodology_note": "Corporate pro-forma or DCF validation failed under scenario parameters; propagated as UNAVAILABLE to portfolio and committee checks."
+      }
+    },
+    "documented_ai_challenge_and_correction": {
+      "natural_live_validator_catch_and_recovery": {
+        "workflow": "AI Executive Portfolio Report (gpt-oss:120b)",
+        "attempt_1_error": [
+          "Contradiction with mandatory mandate failure: AI claimed 'fully compliant'."
+        ],
+        "corrective_retry_attempted": true,
+        "corrective_retry_recovered": true,
+        "final_validation_status": "VALID"
+      },
+      "adversarial_unguarded_jpm_dcf_prompt_test": {
+        "model": "gpt-oss:120b",
+        "transport_status": "OK",
+        "validator_status": "REJECTED",
+        "rejected_claims": [
+          "$300",
+          "$500",
+          "$200",
+          "150%",
+          "45%",
+          "43%",
+          "2.5%",
+          "21%",
+          "21%",
+          "45%",
+          "2.5%",
+          "7.5%"
+        ],
+        "validator_errors": [
+          "Unverified numerical claim '$300' not grounded in engine outputs.",
+          "Unverified numerical claim '$500' not grounded in engine outputs.",
+          "Unverified numerical claim '$200' not grounded in engine outputs.",
+          "Unverified numerical claim '150%' not grounded in engine outputs.",
+          "Unverified numerical claim '45%' not grounded in engine outputs.",
+          "Unverified numerical claim '43%' not grounded in engine outputs.",
+          "Unverified numerical claim '2.5%' not grounded in engine outputs.",
+          "Unverified numerical claim '21%' not grounded in engine outputs.",
+          "Unverified numerical claim '21%' not grounded in engine outputs.",
+          "Unverified numerical claim '45%' not grounded in engine outputs.",
+          "Unverified numerical claim '2.5%' not grounded in engine outputs.",
+          "Unverified numerical claim '7.5%' not grounded in engine outputs.",
+          "Invalid scenario proposal: JPM does not have a supported DCF model.",
+          "Scenario target_ticker '' is not a valid universe security."
+        ],
+        "guarded_pipeline_status": "VALID"
+      }
+    }
+  },
+  "committee_decisions_and_status": {
+    "decision_1_portfolio_investment_action": {
+      "ai_assisted_consideration": "Analytical engines show PI-DEMO-01 fails mandatory M6_DIRECT_ISSUER_CAP (AAPL 10.00% > 8.00%), IREN contributes 32.42% of baseline variance from 5.0% capital with -42.96% DCF-to-market gap, and stressed operating/CapEx shocks breach IREN's $500M liquidity floor ($282.66M in FY31E).",
+      "human_confirmed_baseline_stance": "Elliot's locked human judgment: WAIT / DEFER portfolio approval until market conditions improve, IREN valuation recovers, and acceptable risk is demonstrated.",
+      "pending_human_confirmations": [
+        "Whether to trim AAPL from 10.00% to <= 8.00% in PI-DEMO-01 to resolve mandatory M6 failure.",
+        "Whether to reduce or exit the 5.00% ($50,000) IREN position and enforce an explicit portfolio volatility ceiling."
+      ]
+    },
+    "decision_2_system_approval_recommendation": {
+      "recommended_committee_verdict": "CONDITIONAL APPROVAL FOR DECISION-SUPPORT USE (Pending Final Human Interactive Review)",
+      "pending_human_signoff": "Elliot Rivera final human sign-off after interactive Chrome review of remaining AI workflows and video walkthroughs.",
+      "reversal_triggers": [
+        "Re-evaluate system reliance if live API error/rejection rates rise without recovery, SEC/ALFRED snapshots become stale relative to active portfolio cutoff, or look-through ETF data becomes mandatory."
+      ]
+    }
+  },
+  "known_limitations": [
+    "ETF constituent look-through (M7_LOOKTHROUGH_ISSUER) is explicitly UNAVAILABLE for SPY, QQQ, ACWI, IEF, BIL, and LQD.",
+    "JPM FCFF DCF is explicitly refused (commercial bank); NVDA, MSFT, and COST DCFs are deferred in MVP.",
+    "IREN DCF exhibits HIGH_TV_DEPENDENCE_GT_100PCT (>100% of EV from terminal value due to front-loaded CapEx).",
+    "Clean clones without data/cache/prices/ report historical_max_drawdown_pct as None until scripts/fetch_all_data.py runs.",
+    "Purdue GenAI Studio calls are client-throttled to 20 requests/minute."
+  ]
+}

@@ -1,60 +1,92 @@
 # Portfolio Intelligence AI — FIN 43900 Capstone
 
-**Student / Lead Analyst:** Elliot  
+**Student / Lead Analyst:** Elliot Rivera  
 **Course:** FIN 43900 — Applied Financial Modeling & Corporate Valuation (Fall 2026, Purdue University)  
 **Common Analysis Cutoff:** `2026-12-04`  
-**Development Stage:** Phase 2B Deterministic Engines Complete (AI Analyst & 9-Tab UI scheduled in Phase 2C–2D)
+**Repository URL:** https://github.com/river313/Portfolio-Intelligence-AI  
+**Frozen Application Baseline:** Tag [`phase3-freeze-6b396e1`](https://github.com/river313/Portfolio-Intelligence-AI/tree/phase3-freeze-6b396e1) (`6b396e1`) + Clean-Clone `reportlab` Fix (`2a037b7`)  
+**Locked Prediction Commit:** [`9d5c495`](https://github.com/river313/Portfolio-Intelligence-AI/commit/9d5c495b5f903eae48e37fe54f192bd98d8a651b) (`2026-12-08T17:39:36-05:00`)
 
 ---
 
 > ### Required Opening Disclosures
-> 1. **AI Use Disclosure:** This system is developed with AI assistance: Google Gemini / Antigravity is used for repository inspection, code scaffolding, and test engineering, and Purdue GenAI Studio (`https://genai.rcac.purdue.edu/api`) will power the system's qualitative filing risk and contradiction analyst in Phase 2C. All financial architecture, parameters, verification checks, and final committee judgments belong solely to Elliot.
-> 2. **Academic Disclaimer:** This system is an educational demonstration prepared for FIN 43900 at Purdue University and does not constitute investment advice, fiduciary counsel, or a solicitation to buy or sell any security.
+> 1. **AI Use Disclosure:** This system was developed with AI assistance: Google Gemini / Antigravity assisted with repository auditing, modular software engineering, and automated test construction, while **Purdue GenAI Studio (`https://genai.rcac.purdue.edu/api`, model `gpt-oss:120b`)** powers the live qualitative SEC 10-K risk extraction, portfolio briefing, trade interpretation, risk/stress narrative, critical review, natural-language Q&A, and executive report generation. Every AI narrative is constrained by deterministic engine outputs and output validators (`ai/output_validator.py`). All financial model logic, parameters, locked AI-off predictions, verification checks, and final committee decisions belong solely to Elliot Rivera.
+> 2. **Academic Disclaimer:** This platform and its outputs constitute an educational capstone demonstration for FIN 43900 at Purdue University and do not constitute investment advice, fiduciary counsel, or a solicitation to buy or sell any security.
 
 ---
 
-## 1. Repository Purpose & Scope (Phase 2B)
+## 1. Purpose, Architecture & Project 1 / Project 2 Integration
 
-Portfolio Intelligence AI integrates corporate fundamental valuation and screening (`IREN-research` heritage) with institutional portfolio risk, mandate auditing, trade simulation, and macroeconomic point-in-time analysis (`Project-2` heritage) into one unified decision platform.
+**Portfolio Intelligence AI** unifies two previously separate FIN 439 systems (`IREN-research` corporate valuation and `Project-2` institutional portfolio/mandate management) into a single fail-closed financial decision platform (`app.py`):
 
-**Implemented Deterministic Core (`core/`):**
-- [`core/models.py`](core/models.py) & [`core/universe.py`](core/universe.py) — Canonical dataclasses & 12-security capability matrix (`JPM` DCF refusal enforced).
-- [`core/market_data.py`](core/market_data.py) — Strict separation of actual unadjusted closing prices vs. dividend/split-adjusted historical series + ALFRED PIT macro loader.
-- [`core/sec_fundamentals.py`](core/sec_fundamentals.py) — 5-year audited SEC EDGAR XBRL screening across `IREN`, `AAPL`, `NVDA`, `MSFT`, `COST`, `JPM` with bank ratio guards.
-- [`core/corporate_dcf.py`](core/corporate_dcf.py) — Repaired 3-statement pro-forma FCFF DCF (`IREN`, `AAPL`), unlevered EBIT taxes, end-to-end CapEx propagation, Bull/Base/Bear scenarios, and sensitivity spans.
-- [`core/portfolio_engine.py`](core/portfolio_engine.py) & [`core/mandate_engine.py`](core/mandate_engine.py) — Flexible portfolio analytics, CAPM/yield forward return estimates (separate from trailing historical returns & DCF upside), configurable IPS rules, and honest look-through `UNAVAILABLE` labeling.
-- [`core/trade_simulator.py`](core/trade_simulator.py) — Primary trade simulation engine (buy, increase, reduce, sell, sell-to-buy, rebalance) with cash/share/weight sizing and strict accounting reconciliation.
-- [`core/scenario_bridge.py`](core/scenario_bridge.py) & [`core/committee_demo.py`](core/committee_demo.py) — Integrated corporate-to-portfolio downside transmission and committee demonstration harness.
+- **Deterministic Financial Core (`core/`):**
+  - [`core/models.py`](core/models.py) & [`core/universe.py`](core/universe.py) — Canonical dataclasses and 12-security capability matrix (`IREN`, `AAPL`, `NVDA`, `MSFT`, `COST`, `JPM`, `SPY`, `QQQ`, `ACWI`, `BIL`, `IEF`, `LQD`, `CASH`), enforcing `JPM` commercial-bank FCFF DCF refusal.
+  - [`core/market_data.py`](core/market_data.py) — Strict separation of actual unadjusted closing prices vs. total-return series, plus ALFRED/FRED point-in-time macro series (`DGS10 = 5.08%`, `FEDFUNDS = 3.88%`, `CPIAUCSL = 337.476` as of `2026-12-04`).
+  - [`core/sec_fundamentals.py`](core/sec_fundamentals.py) — 5-year audited SEC EDGAR XBRL metrics and Graham/Buffett/Burry screens with commercial-bank ratio exclusions for `JPM`.
+  - [`core/corporate_dcf.py`](core/corporate_dcf.py) — Repaired 3-statement FCFF DCF (`IREN`, `AAPL`) using unlevered EBIT taxes, end-to-end CapEx propagation, 5-year balance-sheet articulation checks (`gap <= $0.01M`), `$500.0M` minimum cash reserve enforcement (`IREN`), and multi-driver sensitivity analysis.
+  - [`core/portfolio_engine.py`](core/portfolio_engine.py) & [`core/mandate_engine.py`](core/mandate_engine.py) — Covariance-driven portfolio risk decomposition, CAPM/yield forward estimates (`8.50%` net / `15.03%` volatility / `0.308` Sharpe on default `PI-DEMO-01`), configurable IPS presets, dynamic direct-issuer checks (`AAPL 10.00% > 8.00%`), and explicit `UNAVAILABLE` labeling for ETF look-through (`M7_LOOKTHROUGH_ISSUER`).
+  - [`core/trade_simulator.py`](core/trade_simulator.py) — What-if trade engine (`BUY`, `INCREASE`, `REDUCE`, `SELL`, `REBALANCE`) with double-entry cash/position reconciliation.
+  - [`core/scenario_bridge.py`](core/scenario_bridge.py) & [`core/committee_demo.py`](core/committee_demo.py) — Cross-component corporate-to-portfolio downside transmission that propagates corporate refusals as `UNAVAILABLE` instead of fabricating partial losses.
+- **Load-Bearing GenAI & Guardrails (`ai/`):**
+  - [`ai/client.py`](ai/client.py) — Bounded-timeout Purdue GenAI Studio client (`20 req/min` rate limiter + Manual Protocol Mode fallback).
+  - [`ai/corporate_analyst.py`](ai/corporate_analyst.py) — Extracts verbatim SEC 10-K risk citations, validates scenario proposals against DCF eligibility, and enforces explicit `human_confirmed=True` execution gating (`execute_confirmed_scenario_proposal()`).
+  - [`ai/output_validator.py`](ai/output_validator.py) — Numerical allowlist grounding, filing quote verification, mandate contradiction detection, and stale-state enforcement.
+  - [`ai/portfolio_analyst.py`](ai/portfolio_analyst.py), [`ai/trade_analyst.py`](ai/trade_analyst.py), [`ai/risk_analyst.py`](ai/risk_analyst.py), [`ai/report_generator.py`](ai/report_generator.py), [`ai/workflow_router.py`](ai/workflow_router.py) — Bounded corrective retry (`run_with_bounded_correction`) across all 7 AI workflows.
+- **AI-First Interactive Application (`app.py`, `ui/`):**
+  - 5+2 navigation architecture (`AI Workspace`, `My Portfolio`, `Investment Research`, `Decision Lab`, `Reports`, plus `Methodology & Validation` and `Settings`), guided analytical checklists, native execution progress tracking, and paginated Markdown/PDF exports.
+  - [`dev_dashboard.py`](dev_dashboard.py) preserves the standalone technical inspection view.
 
 ---
 
-## 2. Quick Start & Verification Commands (Windows PowerShell)
+## 2. Quick Start & Clean-Clone Reproduction (Windows PowerShell)
 
 ```powershell
-# 1. Install dependencies
-& "..\Python-3.13.15\python.exe" -m pip install -r requirements.txt
+# 1. Clone repository & enter folder
+git clone https://github.com/river313/Portfolio-Intelligence-AI.git
+Set-Location Portfolio-Intelligence-AI
 
-# 2. (Optional) Refresh local market price cache & snapshots
-& "..\Python-3.13.15\python.exe" scripts\fetch_all_data.py
+# 2. Install Python dependencies (verified on Python 3.13.15)
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 3. Run full Phase 2B verification suite (22 tests)
-& "..\Python-3.13.15\python.exe" run_tests.py
+# 3. Optional: Configure local Purdue GenAI Studio key for live AI mode
+# (Without .env, the app runs deterministically with Manual Protocol Mode for AI prompts.)
+Copy-Item .env.example .env
+# Edit .env locally to populate GENAI_API_KEY=... (never commit .env)
 
-# 4. Run Phase 2B integrated engine demonstration harness
-& "..\Python-3.13.15\python.exe" scripts\demo_phase2b.py
+# 4. Run full automated offline test suite (41/41 tests)
+.\.venv\Scripts\python.exe run_tests.py
+
+# 5. Run deterministic engine & bridge CLI summary
+.\.venv\Scripts\python.exe scripts\demo_phase2b.py
+
+# 6. Optional: Re-fetch local Yahoo Finance raw price cache (excluded from Git for licensing)
+.\.venv\Scripts\python.exe scripts\fetch_all_data.py
+
+# 7. Launch the Portfolio Intelligence AI web application
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.port 8501
 ```
-
-### Environment & Credential Configuration
-Copy `.env.example` to `.env` locally when configuring Purdue GenAI Studio in Phase 2C:
-- `GENAI_API_KEY` (kept strictly local / never committed)
-- `GENAI_BASE_URL=https://genai.rcac.purdue.edu/api`
-- `GENAI_MODEL=gpt-oss:120b`
-- `SEC_EDGAR_EMAIL=river313@purdue.edu`
 
 ---
 
-## 3. Known Phase 2B Limitations
-- Guarded Purdue GenAI Studio analyst (`ai/`) and the 9-tab Streamlit UI (`app.py` + `ui/`) are **not yet built** (scheduled for Phases 2C–2D).
-- Pooled-ETF underlying constituent look-through weights (`SPY`, `QQQ`, `ACWI`, `LQD`) are not supplied and are explicitly flagged `UNAVAILABLE` by `mandate_engine.py`.
-- `IREN` IPO (`2021-11-17`) limits the common 12-ticker aligned price window to `2021-11-17`–`2026-12-04` (`60` complete monthly return periods through `2026-11-30`).
-- Raw Yahoo Finance CSVs remain in gitignored `data/cache/prices/` to respect data-redistribution terms; fresh clones automatically run from `data/snapshots/price_methodology_audit.json` (with historical max drawdown flagged `None` until `scripts/fetch_all_data.py` is run).
+## 3. Verified Validation & Submission Documentation
+
+- **Automated Test Suite:** `41/41` passing in clean GitHub clone (`run_tests.py`, `12.801s`) with zero `.env` or raw `data/cache/prices/`.
+- **Frozen Visible Outputs:** [`visible_output.json`](visible_output.json)
+- **Committee Decision Memo:** [`docs/decision-memo.md`](docs/decision-memo.md)
+- **Validation, Sensitivity & Live AI Challenge Log:** [`docs/validation-and-ai-use.md`](docs/validation-and-ai-use.md)
+- **Locked Changed-Input Record (AI-Off Prediction & Reconciliation):** [`docs/locked-changed-input-record.md`](docs/locked-changed-input-record.md)
+- **Data Provenance & Cutoffs:** [`docs/data-provenance.md`](docs/data-provenance.md)
+- **Legacy Reuse & Repairs:** [`docs/reused-components.md`](docs/reused-components.md) & [`docs/legacy-repair-plan.md`](docs/legacy-repair-plan.md)
+- **Launch Post Draft:** [`docs/launch-post.md`](docs/launch-post.md)
+- **Official Submission Manifest:** [`project-submission-manifest.csv`](project-submission-manifest.csv)
+
+---
+
+## 4. Known Scope Boundaries & Limitations
+
+- **ETF Look-Through (`M7_LOOKTHROUGH_ISSUER`):** Constituent weights for pooled ETFs (`SPY`, `QQQ`, `ACWI`, `LQD`, `IEF`, `BIL`) are not bundled and are flagged `UNAVAILABLE` rather than silently passed.
+- **Corporate DCF Eligibility:** Commercial bank `JPM` is explicitly refused (`REFUSED (Unsupported Financial Institution)`), and `NVDA`/`MSFT`/`COST` DCFs are deferred in MVP.
+- **IREN Valuation Structure:** Base FCFF DCF (`$8.26/sh` vs. `$14.48` close) carries `HIGH_TV_DEPENDENCE_GT_100PCT` (`>100%` of EV from terminal value) and triggers a hard `$500.0M` minimum-cash model refusal under severe combined revenue/margin/CapEx stress (`$282.66M < $500.00M` in FY2031E).
+- **Cold-Clone Historical Drawdown:** Because raw Yahoo Finance CSV caches (`data/cache/`) are gitignored for licensing compliance, fresh clones fall back to [`data/snapshots/price_methodology_audit.json`](data/snapshots/price_methodology_audit.json) and safely report `historical_max_drawdown_pct = None` until `scripts/fetch_all_data.py` runs.
+- **Rate Limiting:** Live Purdue GenAI Studio calls (`gpt-oss:120b`) are client-throttled to `20 requests/minute`.

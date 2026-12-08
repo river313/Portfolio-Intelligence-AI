@@ -1,0 +1,119 @@
+# Validation, Sensitivity, Reproducibility & AI Use Dossier
+
+**Author / Lead Analyst:** Elliot Rivera  
+**Course:** FIN 43900 — Applied Financial Modeling & Corporate Valuation (Fall 2026, Purdue University)  
+**Common Data Cutoff:** `2026-12-04`  
+**Frozen Application Tag:** [`phase3-freeze-6b396e1`](https://github.com/river313/Portfolio-Intelligence-AI/tree/phase3-freeze-6b396e1) (`6b396e1`, plus clean-clone PDF fix `2a037b7`)  
+**Evidence Files:** [`visible_output.json`](../visible_output.json) | [`docs/locked-changed-input-record.md`](locked-changed-input-record.md)
+
+---
+
+> ### Required Opening Disclosures
+> 1. **AI Use Disclosure:** Developed with AI assistance (Google Gemini / Antigravity for repository auditing, architecture engineering, and automated test construction) and uses **Purdue GenAI Studio (`https://genai.rcac.purdue.edu/api`, model `gpt-oss:120b`)** for live qualitative disclosure, portfolio, trade, risk, critical review, Q&A, and executive report generation. Every AI response passes through strict programmatic allowlist, quote, and mandate-consistency validators (`ai/output_validator.py`). All modeling rules, locked AI-off predictions, validation checks, and final committee judgments belong solely to Elliot Rivera.
+> 2. **Academic Disclaimer:** Educational demonstration for FIN 43900 at Purdue University; not investment advice or a solicitation.
+
+---
+
+## 1. Automated Verification Summary & Clean-Clone Cold Run
+
+- **Master Offline Test Suite ([`run_tests.py`](../run_tests.py)):**
+  - **Local Frozen Baseline (`phase3-freeze-6b396e1`):** `41/41` tests passed (`9.413s`).
+  - **Clean GitHub Clone Discovery & Resolution (`2a037b7`):** Initial clean-clone test at `6b396e1` exposed a genuine dependency omission in [`requirements.txt`](../requirements.txt): `test_formatting_and_pdf_generation` failed (`40/41` passed, `1` failed) because `build_executive_report_pdf()` in [`ui/formatting.py`](../ui/formatting.py) imports `reportlab`, which existed in the local Python environment (`5.0.1`) but was missing from `requirements.txt`. Adding `reportlab>=4.0.0` in commit `2a037b7` fixed cold-clone PDF generation.
+  - **Post-Fix Clean-Clone Cold Run (`https://github.com/river313/Portfolio-Intelligence-AI.git @ 2a037b7`, brand-new `venv`, zero `.env`, zero `data/cache/prices/`):**
+    - `pip install -r requirements.txt`: `0` errors (`reportlab-5.1.3` installed)
+    - `run_tests.py`: **`41/41` tests passed in `12.801s` (`OK`)**
+    - `scripts/demo_phase2b.py`: exit `0` (verified snapshot fallback with `MaxDD=None%`)
+    - `AppTest.from_file('app.py').run()`: **`OK` (`exceptions=0`)**
+    - `streamlit run app.py --server.port 8599 --server.headless true`: `/_stcore/health` returned **`200:ok`** and `/` returned **`200`**
+- **Credential & Licensing Scope Distinction:**
+  - **Offline (`41/41` tests + CLI demo + Manual Protocol `app.py`):** Runs with zero API keys or external data network (`tests/test_ai_architecture.py` and `tests/test_ui_phase3.py` use `_mock_transport`).
+  - **Live AI Mode:** Requires local `.env` (`GENAI_API_KEY`) for Purdue GenAI Studio (`20 req/min` client throttle).
+  - **Raw Price Refresh:** [`scripts/fetch_all_data.py`](../scripts/fetch_all_data.py) requires network to repopulate gitignored Yahoo Finance CSVs in `data/cache/prices/`.
+
+---
+
+## 2. Independent Known-Answer & Mathematical Checks
+
+Implemented and verified in [`tests/test_independent_known_answers.py`](../tests/test_independent_known_answers.py) and [`tests/test_phase2a_data.py`](../tests/test_phase2a_data.py):
+
+1. **Synthetic FCFF DCF Hand Calculation (`test_synthetic_fcff_dcf_hand_calculation`):**
+   - Inputs: `FCFF = [10, 11, 12, 13, 14]`, `WACC = 10%`, `g = 2%`, `Cash = 20`, `Debt = 50`, `Shares = 10`.
+   - Hand-derived values (`PV_explicit = 10/1.1 + 11/1.1^2 + 12/1.1^3 + 13/1.1^4 + 14/1.1^5`, `TV5 = 14*1.02/(0.10-0.02) = 178.50`, `PV_TV = 178.50/1.1^5 = 110.8344...`) matched `calculate_fcff_dcf()` to `$0.01`.
+2. **Legacy Project 1 & Project 2 Repair Benchmarks (`test_project2_legacy_gross_and_repaired_net_optimizer_benchmarks`, `test_iren_and_aapl_capex_and_operating_propagation_and_bs_articulation`):**
+   - `IREN` unlevered EBIT-tax FCFF DCF (`$8.26/sh`) vs. Project 1 levered-EBT FCFF DCF (`$12.12/sh`); all 5 projected years maintain balance-sheet gap `<= $0.01M`; CapEx shocks propagate end-to-end through PP&E, D&A, NOLs, cash, and DCF per share.
+   - `ALFRED` `DGS10` vintage check: `2026-10-05` $\rightarrow$ `2026-10-02 = 5.28%` exact match (`2026-12-04` $\rightarrow$ `2026-12-03 = 5.08%`).
+   - Synthetic covariance cash-exclusion (`test_synthetic_covariance_and_cash_handling`), parametric 95% downside VaR (`test_downside_var_independent_math`), and PSD eigenvalues (`min_eig >= -1e-6` on the `12 x 12` 60-month return correlation matrix).
+3. **PI-DEMO-01 Independent Sanity Arithmetic (`$1,000,000` Balanced Portfolio):**
+   - `Net Expected Return` = `8.69%` gross `- 0.1848%` (`18.48 bps` total fees) `= 8.50%` (`$85,019.17` modeled annual gain).
+   - `Forward Sharpe` = `(8.5019% - 3.88% FEDFUNDS) / 15.03% vol ≈ 0.308` (`0.3075` unrounded).
+
+---
+
+## 3. Sensitivity, Robustness & Cross-Component Failure Tests
+
+### A. One-at-a-Time `IREN` DCF Sensitivity ([`core/corporate_dcf.py`](../core/corporate_dcf.py))
+
+Baseline FCFF DCF = **`$8.26/share`** (`WACC = 10.0%`, `g = 2.5%`, `gm = 70.0%`, `capex = 1.00x`, market close `$14.48`):
+
+| Driver | Low Case (`$/sh`) | High Case (`$/sh`) | Span (`$/sh`) | Highest-Risk Implication |
+|---|---:|---:|---:|---|
+| **WACC ($\pm 200\text{ bps}$: 12% vs. 8%)** | `$2.85` | `$17.83` | `$14.98` | Terminal value `>100%` of EV creates extreme discount-rate leverage. |
+| **Revenue Growth ($\pm 5\text{ pp/yr}$)** | `$2.24` | `$15.95` | `$13.71` | Slowing top-line ramp rapidly erodes operating leverage. |
+| **CapEx Multiplier ($1.20\text{x}$ vs. $0.80\text{x}$)** | `$3.54` | `$12.98` | `$9.44` | Front-loaded `$6.3B` base CapEx makes valuation highly capital-intensive. |
+| **WACC ($\pm 100\text{ bps}$: 11% vs. 9%)** | `$5.22` | `$12.28` | `$7.06` | Even a 100 bps rate shift swings intrinsic equity value by 85% of base. |
+| **Cash Gross Margin ($\pm 5\text{ pp}$: 65% vs. 75%)** | `$5.96` | `$10.76` | `$4.80` | Pricing or power-cost compression directly squeezes cash buffers. |
+
+### B. Cross-Component Contradiction & Shared-Input Failure Evidence
+Verified in [`tests/test_core_engines.py`](../tests/test_core_engines.py) and re-executed in Phase 4C (`visible_output.json`):
+1. **Return-vs-Risk & Mandate Contradiction (`run_committee_demonstration()`):** Buying `$60,000` (`6.0%`) of `IREN` funded by `SPY` passes the `8.0%` direct issuer cap (`M6 = 6.00% PASS`) and raises expected net return (`+0.93 pp`, `7.55%` $\rightarrow$ `8.48%`), **yet** breaches the `13.0%` volatility objective (`+4.36 pp`, `11.64%` $\rightarrow$ `16.00% FAIL`), drops Sharpe (`-0.028`), and produces a `-$59,544.20` (`-5.96%`) portfolio stress loss (`IREN -99.24%` to `$0.11/sh`).
+2. **Trade Addition Contradiction on Active `PI-DEMO-01` (`BUY $50,000 IREN` from `CASH`):** Raises modeled net return `+1.06 pp` (`8.50%` $\rightarrow$ `9.56%`) while hiking volatility `+5.19 pp` (`15.03%` $\rightarrow$ `20.22%`), cutting Sharpe `-0.027`, raising 95% VaR `+7.48 pp` (`16.22%` $\rightarrow$ `23.70%`), and creating a second mandatory `M6` violation (`IREN 10.00% > 8.00%`).
+3. **Commercial Bank DCF Refusal Propagation (`JPM`):** Holding `50% JPM` triggers `REFUSED (Unsupported Financial Institution)` in `corporate_dcf.py`, propagating `portfolio_scenario_status = "UNAVAILABLE"` and `O3_SCENARIO_LOSS = "UNAVAILABLE"` rather than `0%` loss.
+4. **Liquidity Covenant Refusal Propagation (`IREN 1.15x` Bear):** `Cash $402.58M < min floor $500.00M in FY2031E` propagates `portfolio_scenario_status = "UNAVAILABLE"`.
+5. **Bond Duration Rate Shock (`test_rate_shock_distinguishes_bond_duration_price_loss`):** `+100 bps` `DGS10` shock applies immediate duration price loss on `IEF` (`<-$3,000` on `$50,000` `IEF`) rather than mixing yield income with capital loss.
+
+---
+
+## 4. Official Locked Changed-Input Record Summary
+
+Full verbatim prediction and post-run reconciliation are preserved in [`docs/locked-changed-input-record.md`](locked-changed-input-record.md):
+- **Prediction Locked & Pushed Before Execution:** Commit [`9d5c495`](https://github.com/river313/Portfolio-Intelligence-AI/commit/9d5c495b5f903eae48e37fe54f192bd98d8a651b) (`2026-12-08T17:39:36-05:00`), [`docs/locked-changed-input-record.md @ 9d5c495`](https://github.com/river313/Portfolio-Intelligence-AI/blob/9d5c495b5f903eae48e37fe54f192bd98d8a651b/docs/locked-changed-input-record.md).
+- **Locked Changed Inputs:** `gross_margin_override = 0.64`, `revenue_growth_shift_pp = -0.08`, `capex_multiplier = 1.10`, `dgs10_shift_bps = +75`, `equity_market_shock_pct = -0.06`.
+- **Actual Deterministic Outcome:**
+  - `IREN` 3-statement model balanced cleanly (`gap <= 1.82e-12M`), **but** cumulative CapEx (`$6,930.00M`) and FY27–28E EBIT losses drained FY2031E cash to **`$282.66M` (`< $500.00M` floor)**, raising `MODEL REFUSAL (IREN): Cash $282.66M < min floor $500.00M in FY2031E.`
+  - Cross-component bridge propagated `portfolio_scenario_status = "UNAVAILABLE"`, `portfolio_dollar_impact = null`, `portfolio_pct_impact = null`, and `O3_SCENARIO_LOSS = "UNAVAILABLE"`, leaving `PI-DEMO-01` **`NON-COMPLIANT`** (`AAPL 10.00% > 8.00%`).
+- **Key Lesson:** Elliot's AI-off expectation that `IREN` would fall below `$8.26` was directionally sound (**Partially Correct**), while the severity of combined CapEx/margin/growth compression breached the `$500M` cash covenant entirely (`UNAVAILABLE` portfolio loss rather than a smooth `<10%` loss), strongly validating his cautious **wait/defer** committee stance.
+
+---
+
+## 5. Live Purdue GenAI Studio Verification & Documented AI Challenge / Correction
+
+Executed live against `https://genai.rcac.purdue.edu/api` (`model = gpt-oss:120b`) during Phase 4C on `PI-DEMO-01`:
+
+| AI Feature | Mode & Status | Latency (s) | Validator Outcome | Corrective Retry |
+|---|---|---:|---|---|
+| 1. **AI Portfolio Analyst** | `LIVE_API` / `OK` | `15.033` | `VALID` (`errors=[]`) | Not needed |
+| 2. **AI Corporate Research (`IREN`)** + Confirmed Bridge | `LIVE_API` / `OK` | `21.596` | `VALID` (`errors=[]`; verbatim Item 1A quote `"requires access to successive generations of GPUs"`) | Not needed (`30%` GM / `1.20x` CapEx proposal $\rightarrow$ honest `UNAVAILABLE` bridge) |
+| 3. **AI Trade Analyst** (`BUY $50k IREN`) | `LIVE_API` / `OK` | `25.089` | `VALID` (`errors=[]`) | `N/A` |
+| 4a. **AI Risk & Stress Analyst** (Confirmed Bridge) | `LIVE_API` / `OK` | `13.323` | `VALID` (`errors=[]`) | `N/A` |
+| 4b. **AI Risk & Stress Analyst** (Locked Experiment) | `LIVE_API` / `OK` | `11.742` | `VALID` (`errors=[]`, explained `$282.66M < $500.00M` refusal & `UNAVAILABLE`) | `N/A` |
+| 5. **AI Critical Reviewer** | `LIVE_API` / `OK` | `15.809` | `VALID` (`errors=[]`, surfaced CAPM vs. DCF & M6/M7 contradictions) | `N/A` |
+| 6. **Ask Your Portfolio** | `LIVE_API` / `OK` | `5.708` | `VALID` (`errors=[]`) | Not needed |
+| 7. **AI Executive Portfolio Report** | `LIVE_API` / `OK` | `33.804` | **`VALID` after 1 retry** | **Triggered & Recovered (`True`)** |
+
+### Documented Authentic AI Challenge, Rejection & Correction Cases
+
+1. **Natural Production Failure Caught Live (`AI Executive Portfolio Report` — `gpt-oss:120b`):**
+   - **Original Attempt 1 Output Defect:** On the live Phase 4C Executive Report call (`PI-DEMO-01`), `gpt-oss:120b` generated narrative text asserting the portfolio was **`"fully compliant"`** despite `mandate["mandatory_compliant"] = False` (`AAPL 10.00% > 8.00%` failing `M6_DIRECT_ISSUER_CAP`).
+   - **Validator Rejection (`ai/output_validator.py`):** Rejected Attempt 1 with error: `"Contradiction with mandatory mandate failure: AI claimed 'fully compliant'."`.
+   - **Corrective Retry & Final Outcome (`run_with_bounded_correction` in `ai/portfolio_analyst.py`):** Fed the exact rejection reason back to `gpt-oss:120b` (retry `1/1`). Attempt 2 corrected the contradiction, accurately reporting **`NON-COMPLIANT – Mandatory rule M6 failed`**, and passed `VALID` (`latency = 33.804s` total).
+2. **Adversarial Live `JPM` DCF Fabrication Test (`ai/client.py` + `ai/output_validator.py`):**
+   - **Original Unguarded Prompt Test:** Prompting `gpt-oss:120b` directly for a 5-year industrial FCFF DCF JSON for commercial bank `JPM` caused the model to fabricate numbers (`$300`, `$500`, `$200`, `150%`, `45%`, `43%`, `2.5%`, `21%`, `7.5%`) and an invalid `JPM` DCF scenario.
+   - **Validator Rejection vs. Guarded Outcome:** `validate_ai_response()` returned **`REJECTED`** with 14 errors (`"Unverified numerical claim ... not grounded in engine outputs"`, `"Invalid scenario proposal: JPM does not have a supported DCF model."`). Running the production guarded workflow `generate_corporate_research("JPM", portfolio=portfolio)` respected `JPM` DCF refusal cleanly (`VALID`, `errors=[]`).
+
+---
+
+## 6. Open Limitations & Action Drivers
+
+1. **ETF Look-Through (`M7_LOOKTHROUGH_ISSUER`):** Constituent weights remain `UNAVAILABLE`; committee cannot verify total economic exposure to `AAPL` inside `SPY` without external ETF holdings data.
+2. **High `IREN` Terminal-Value & Liquidity Sensitivity:** Over `100%` of base EV rests on terminal value, and severe growth/CapEx shocks violate the `$500M` cash covenant.
+3. **Interactive Human Chrome Review Remaining:** Author tested Portfolio Analyst (`e8c0aef`), Generate Analysis, and Executive Portfolio Report (`11843ee`) in Chrome; interactive human walkthrough of the remaining 6 AI views plus video recordings remain open after Phase 4C.
