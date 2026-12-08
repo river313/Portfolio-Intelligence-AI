@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from ai.client import TransportFn, call_genai_chat, ingest_manual_protocol_response
+from ai.client import TransportFn, call_genai_chat, get_rate_limit_status, ingest_manual_protocol_response
 from ai.context_builder import build_corporate_context, compute_portfolio_signature
 from ai.output_validator import validate_ai_response, validate_scenario_proposal
 from ai.prompts import corporate_research_prompts
@@ -46,6 +46,36 @@ def generate_corporate_research(
         ctx,
         active_portfolio_signature=compute_portfolio_signature(portfolio) if portfolio else None,
     )
+    initial_errors = list(val.errors)
+    retry_attempted = False
+    retry_recovered = False
+
+    if (
+        manual_raw_response is None
+        and env.status == "OK"
+        and val.status == "REJECTED"
+        and get_rate_limit_status()["remaining_last_60s"] > 0
+    ):
+        retry_attempted = True
+        fix_usr = (
+            f"{usr_p}\n\n"
+            f"VALIDATOR REJECTION FEEDBACK (CORRECTIVE RETRY 1/1):\n"
+            f"Your previous JSON output was rejected for these exact reasons: {val.errors}.\n"
+            f"Ensure EVERY scenario inside 'proposed_scenarios' specifies at least one non-null quantitative override "
+            f"(remove any scenario that has all null overrides), copy evidence quotes verbatim character-for-character "
+            f"from the excerpt text, and only cite numbers present in the supplied JSON."
+        )
+        retry_env = call_genai_chat(sys_p, fix_usr, model=model, transport_fn=transport_fn)
+        retry_val = validate_ai_response(
+            "corporate_research",
+            retry_env,
+            ctx,
+            active_portfolio_signature=compute_portfolio_signature(portfolio) if portfolio else None,
+        )
+        env = retry_env
+        val = retry_val
+        retry_recovered = val.is_valid
+
     return {
         "task_type": "corporate_research",
         "ticker": ctx["ticker"],
@@ -54,6 +84,12 @@ def generate_corporate_research(
         "validation": val,
         "context": ctx,
         "manual_prompt_bundle": env.manual_prompt_bundle,
+        "corrective_audit": {
+            "attempted": retry_attempted,
+            "recovered": retry_recovered,
+            "initial_errors": initial_errors,
+            "final_status": val.status,
+        },
     }
 
 

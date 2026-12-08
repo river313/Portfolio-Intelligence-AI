@@ -4,8 +4,29 @@ ui/formatting.py — Consistent Financial Formatting & Optional Report PDF Build
 
 from __future__ import annotations
 
+import html
 import io
+import re
 from typing import Optional
+
+
+def escape_markdown_dollars(text: Optional[str]) -> str:
+    """
+    Escape unescaped literal '$' currency characters for Streamlit Markdown rendering so
+    pairs like '$1,000,000 ... $85,019' never trigger KaTeX math mode, while preserving
+    inline code spans (`$...`) and original validated data objects untouched.
+    """
+    if not text:
+        return ""
+    s = str(text)
+    parts = re.split(r"(```[\s\S]*?```|`[^`]*`)", s)
+    out = []
+    for idx, part in enumerate(parts):
+        if idx % 2 == 1:
+            out.append(part)
+        else:
+            out.append(re.sub(r"(?<!\\)\$", r"\\$", part))
+    return "".join(out)
 
 
 def fmt_currency(val: Optional[float], decimals: int = 2, signed: bool = False) -> str:

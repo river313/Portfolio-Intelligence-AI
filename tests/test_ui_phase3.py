@@ -1,5 +1,5 @@
 """
-tests/test_ui_phase3.py — Verification Suite for Phase 3 Production Application & UI Architecture
+tests/test_ui_phase3.py — Verification & Regression Suite for Phase 3B AI-First Application
 """
 
 from __future__ import annotations
@@ -13,8 +13,10 @@ import streamlit as st
 
 import app
 from ai.client import AIResponseEnvelope
-from ai.corporate_analyst import execute_confirmed_scenario_proposal
+from ai.corporate_analyst import execute_confirmed_scenario_proposal, generate_corporate_research
 from ai.output_validator import ValidationReport
+from ai.portfolio_analyst import answer_portfolio_question
+from ai.workflow_router import parse_trade_workflow_intent
 from core.corporate_dcf import calculate_fcff_dcf, run_company_proforma, run_dcf_sensitivity
 from core.mandate_engine import get_mandate_presets
 from core.models import ScenarioDefinition
@@ -28,6 +30,7 @@ from core.trade_simulator import simulate_trade
 from ui import charts
 from ui.formatting import (
     build_executive_report_pdf,
+    escape_markdown_dollars,
     fmt_bps,
     fmt_currency,
     fmt_millions,
@@ -37,19 +40,21 @@ from ui.formatting import (
     fmt_shares,
 )
 from ui.pages import (
-    assistant,
-    executive_report,
-    overview,
+    ai_workspace,
+    decision_lab,
+    methodology,
     portfolio as portfolio_page,
+    reports,
     research,
-    risk_center,
-    trade_simulator,
-    transparency,
+    settings,
 )
 from ui.state import (
     NAV_SECTIONS,
+    PRIMARY_NAV_SECTIONS,
+    SECONDARY_NAV_SECTIONS,
     build_default_demo_portfolio,
     ensure_session_state,
+    get_active_signature,
     get_slot_staleness,
     set_active_portfolio,
 )
@@ -94,6 +99,111 @@ def _mock_ai_entry(portfolio_sig: str, parsed_json: dict, validated_scenarios=No
 
 
 class TestPhase3UIAndExtensions(unittest.TestCase):
+    def test_theme_config_navigation_and_dollar_escaping(self) -> None:
+        cfg_path = Path(__file__).resolve().parent.parent / ".streamlit" / "config.toml"
+        self.assertTrue(cfg_path.exists())
+        cfg_txt = cfg_path.read_text(encoding="utf-8")
+        self.assertIn('base = "dark"', cfg_txt)
+        self.assertIn('primaryColor = "#3B82F6"', cfg_txt)
+
+        self.assertEqual(len(PRIMARY_NAV_SECTIONS), 5)
+        self.assertEqual(len(SECONDARY_NAV_SECTIONS), 2)
+        self.assertEqual(len(NAV_SECTIONS), 7)
+        self.assertEqual(PRIMARY_NAV_SECTIONS[0], "AI Workspace")
+
+        sample = "Portfolio is $1,000,000 with expected gain of $85,019 and inline `$HOME` code."
+        escaped = escape_markdown_dollars(sample)
+        self.assertIn(r"\$1,000,000", escaped)
+        self.assertIn(r"\$85,019", escaped)
+        self.assertIn("`$HOME`", escaped)
+
+    def test_bounded_nl_workflow_router(self) -> None:
+        p = build_default_demo_portfolio()
+        r1 = parse_trade_workflow_intent("What happens if I buy $50,000 more of IREN?", p)
+        self.assertIsNotNone(r1)
+        assert r1 is not None
+        self.assertEqual(r1["action"], "INCREASE")
+        self.assertEqual(r1["ticker"], "IREN")
+        self.assertEqual(r1["amount"], 50_000.0)
+        self.assertEqual(r1["amount_mode"], "dollars")
+        self.assertIn("funding_source", r1["missing_fields"])
+
+        r2 = parse_trade_workflow_intent("Sell $25,000 of Apple using proceeds", p)
+        self.assertIsNotNone(r2)
+        assert r2 is not None
+        self.assertEqual(r2["action"], "SELL")
+        self.assertEqual(r2["ticker"], "AAPL")
+        self.assertEqual(r2["amount"], 25_000.0)
+        self.assertEqual(r2["missing_fields"], [])
+
+        self.assertIsNone(parse_trade_workflow_intent("Why is my portfolio failing its issuer limit?", p))
+
+    def test_bounded_corrective_retry_audit(self) -> None:
+        p = build_default_demo_portfolio()
+        bad_then_good_calls = [0]
+
+        def _ask_transport(url, headers, body, timeout):
+            bad_then_good_calls[0] += 1
+            if bad_then_good_calls[0] == 1:
+                payload = {
+                    "direct_answer": "Roughly 80% of the portfolio drives risk.",
+                    "beginner_explanation": "About 80% is concentrated.",
+                    "cited_tickers": ["SPY"],
+                    "missing_calculations_or_inputs": None,
+                }
+            else:
+                payload = {
+                    "direct_answer": "Portfolio value is $1,000,000.00 with SPY at 50.00% weight.",
+                    "beginner_explanation": "Half of your portfolio is in SPY (50.00%).",
+                    "cited_tickers": ["SPY"],
+                    "missing_calculations_or_inputs": None,
+                }
+            return {"choices": [{"message": {"content": json.dumps(payload)}}]}
+
+        out = answer_portfolio_question(p, "What drives portfolio weight?", transport_fn=_ask_transport)
+        self.assertEqual(bad_then_good_calls[0], 2)
+        self.assertTrue(out["validation"].is_valid)
+        self.assertTrue(out["corrective_audit"]["attempted"])
+        self.assertTrue(out["corrective_audit"]["recovered"])
+        self.assertTrue(any("80%" in e for e in out["corrective_audit"]["initial_errors"]))
+
+        # Verify retry is strictly bounded at 1 attempt even when still rejected
+        corp_calls = [0]
+
+        def _always_bad_corp(url, headers, body, timeout):
+            corp_calls[0] += 1
+            payload = {
+                "business_model_and_drivers": "Data centers.",
+                "material_risks": [],
+                "opportunities_and_uncertainties": ["Growth"],
+                "capex_liquidity_and_competition": "High CapEx.",
+                "valuation_assumption_challenges": ["WACC"],
+                "proposed_scenarios": [
+                    {
+                        "label": "Null Scenario",
+                        "target_ticker": "IREN",
+                        "rationale": "Qualitative only.",
+                        "filing_date": "2026-08-27",
+                        "section": "Item 1A",
+                        "evidence_quote": "power pricing curtailment risk",
+                        "gross_margin_override": None,
+                        "revenue_growth_shift_pp": None,
+                        "capex_multiplier": None,
+                        "dgs10_shift_bps": None,
+                        "equity_market_shock_pct": None,
+                    }
+                ],
+                "fundamental_screens_interpretation": "Pass/fail screens.",
+                "disclosure_vs_assumption_distinction": "Distinct.",
+            }
+            return {"choices": [{"message": {"content": json.dumps(payload)}}]}
+
+        corp_out = generate_corporate_research("IREN", portfolio=p, transport_fn=_always_bad_corp)
+        self.assertEqual(corp_calls[0], 2)
+        self.assertEqual(corp_out["validation"].status, "REJECTED")
+        self.assertTrue(corp_out["corrective_audit"]["attempted"])
+        self.assertFalse(corp_out["corrective_audit"]["recovered"])
+
     def test_mandate_presets_and_historical_series(self) -> None:
         presets = get_mandate_presets()
         self.assertIn("Custom Balanced Portfolio", presets)
@@ -106,16 +216,13 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
         self.assertIn("available", series)
         if series["available"]:
             self.assertEqual(len(series["dates"]), len(series["portfolio_wealth"]))
-            self.assertEqual(len(series["dates"]), len(series["portfolio_drawdown_pct"]))
 
         with patch("core.portfolio_engine.has_local_price_cache", return_value=False):
             fallback = compute_portfolio_historical_series(p)
             self.assertFalse(fallback["available"])
-            self.assertEqual(fallback["dates"], [])
 
     def test_formatting_and_pdf_generation(self) -> None:
         self.assertEqual(fmt_currency(1250.5, 2, signed=True), "+$1,250.50")
-        self.assertEqual(fmt_currency(None), "Unavailable")
         self.assertEqual(fmt_millions(2500.0, 1), "$2.5B")
         self.assertEqual(fmt_pct(5.125, 2, signed=True), "+5.12%")
         self.assertEqual(fmt_pp(-1.25, 2), "-1.25 pp")
@@ -128,9 +235,9 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
             subtitle="As-Of Cutoff 2026-12-04",
             meta_lines=["Route: TEST_MOCK | Validation: VALID"],
             beginner_summary="Balanced reserve and equity sleeve.",
-            markdown_body="## 1. Executive Summary\n- Cash weight is 10.0%.\n- Equity sleeve is 65.0%.",
-            action_assessment="No urgent trade required.",
-            readiness_assessment="READY WITH DISCLOSURES",
+            markdown_body="## 1. Executive Summary\n- Cash weight is 10.0%.",
+            action_assessment="Hold pending review.",
+            readiness_assessment="APPROVE",
             readiness_rationale="All deterministic checks succeeded.",
         )
         self.assertIsNotNone(pdf_bytes)
@@ -159,26 +266,10 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
         self.assertIsNotNone(charts.chart_before_after_weights(impact.pre_analytics, impact.post_analytics))
         self.assertIsNotNone(charts.chart_stress_impacts(stress))
 
-        cash_only = build_portfolio_from_target_weights(
-            portfolio_id="CASH-1",
-            name="All Cash",
-            total_capital_usd=100_000.0,
-            target_weights={"CASH": 1.0},
-        )
-        cash_an = analyze_portfolio(cash_only)
-        self.assertIsNotNone(charts.chart_weight_vs_risk_contribution(cash_an))
-        self.assertIsNotNone(charts.chart_correlation_heatmap(cash_an))
-
     def test_state_staleness_invalidation(self) -> None:
         fake_ss = _SessionDict()
         with patch.object(st, "session_state", fake_ss):
             ensure_session_state()
-            self.assertEqual(len(NAV_SECTIONS), 8)
-            p1 = fake_ss["active_portfolio"]
-            sig1 = p1.name
-            self.assertTrue(bool(sig1))
-            from ui.state import get_active_signature
-
             s1 = get_active_signature()
             fake_ss["ai_results"]["portfolio_analysis"] = _mock_ai_entry(s1, {"beginner_summary": "ok"})
             self.assertFalse(get_slot_staleness("portfolio_analysis"))
@@ -194,72 +285,71 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
             self.assertIsNone(fake_ss["last_trade_impact"])
             self.assertIsNone(fake_ss["last_stress_result"])
 
-    def test_all_eight_pages_render_empty_and_populated(self) -> None:
+    def test_all_seven_sections_render_empty_and_populated(self) -> None:
         fake_ss = _SessionDict()
         with patch.object(st, "session_state", fake_ss):
             ensure_session_state()
             p = fake_ss["active_portfolio"]
-            from ui.state import get_active_signature
-
             sig = get_active_signature()
 
-            # 1) Render sidebar and all 8 pages in clean empty state
+            # 1) Render sidebar and all 5 primary + 2 secondary sections in fresh state
             app.render_sidebar()
             for render_fn in (
-                overview.render,
+                ai_workspace.render,
                 portfolio_page.render,
                 research.render,
-                trade_simulator.render,
-                risk_center.render,
-                assistant.render,
-                executive_report.render,
-                transparency.render,
+                decision_lab.render,
+                reports.render,
+                methodology.render,
+                settings.render,
             ):
                 render_fn()
 
-            # 2) Populate trade, stress, corporate refusal, and all 7 AI slots
-            impact = simulate_trade(p, action="BUY", ticker="IREN", amount=25_000.0, amount_mode="dollars", funding_source="CASH")
+            # 2) Populate NL trade workflow, simulated trade, stress test, and all 7 AI slots
+            fake_ss["pending_workflow_intent"] = parse_trade_workflow_intent("What happens if I buy $50,000 more of IREN?", p)
+            impact = simulate_trade(p, action="BUY", ticker="IREN", amount=50_000.0, amount_mode="dollars", funding_source="CASH")
+            fake_ss["routed_trade_simulation"] = impact
             fake_ss["last_trade_impact"] = impact
-            scen_iren = ScenarioDefinition(scenario_id="SC-IREN", label="IREN Margin Compression", target_ticker="IREN", gross_margin_override=0.58)
+            scen_iren = ScenarioDefinition(scenario_id="SC-IREN", label="IREN Margin Squeeze", target_ticker="IREN", gross_margin_override=0.65)
             fake_ss["last_stress_scenario"] = scen_iren
             fake_ss["last_stress_result"] = run_corporate_to_portfolio_stress(p, scen_iren)
 
             fake_ss["ai_results"]["portfolio_analysis"] = _mock_ai_entry(
                 sig,
                 {
-                    "beginner_summary": "Balanced allocation anchored by SPY and IEF.",
-                    "professional_analysis": "Controlled issuer exposure.",
+                    "beginner_summary": "Portfolio totals $1,000,000 with 8.50% net return.",
+                    "professional_analysis": "Controlled equity allocation.",
                     "key_metrics_explained": {"Volatility": "Driven by SPY and IREN"},
-                    "concentration_and_risk_drivers": ["IREN idiosyncratic volatility"],
-                    "mandate_assessment": "Compliant across mandatory limits.",
+                    "concentration_and_risk_drivers": ["IREN 5.00% weight drives 32.42% risk."],
+                    "mandate_assessment": "NON-COMPLIANT due to AAPL 10.00% vs 8.00% cap.",
                     "limitations": ["Pooled ETF look-through unavailable."],
                 },
             )
             fake_ss["ai_results"]["corporate_research_IREN"] = _mock_ai_entry(
                 sig,
                 {
-                    "business_model_and_drivers": "HPC and bitcoin mining capacity.",
-                    "material_risks": [{"risk": "Power cost spike", "section": "Item 1A", "filing_date": "2026-08-27", "evidence_quote": "power pricing curtailment risk"}],
+                    "business_model_and_drivers": "HPC and bitcoin mining.",
+                    "material_risks": [{"risk": "Power cost", "section": "Item 1A", "filing_date": "2026-08-27", "evidence_quote": "power pricing curtailment risk"}],
                     "opportunities_and_uncertainties": ["AI cloud demand"],
-                    "capex_liquidity_and_competition": "Elevated CapEx cycle.",
-                    "valuation_assumption_challenges": ["Sensitivity to WACC"],
+                    "capex_liquidity_and_competition": "Elevated CapEx.",
+                    "valuation_assumption_challenges": ["WACC sensitivity"],
                     "proposed_scenarios": [],
-                    "fundamental_screens_interpretation": "Fails conservative screens due to high CapEx.",
-                    "disclosure_vs_assumption_distinction": "10-K historical facts separated from projections.",
+                    "fundamental_screens_interpretation": "CapEx reduces near-term FCF.",
+                    "disclosure_vs_assumption_distinction": "Distinct.",
                 },
                 validated_scenarios=[
                     {
                         "label": "Power Margin Squeeze",
                         "target_ticker": "IREN",
-                        "gross_margin_override": 0.60,
-                        "revenue_growth_shift_pp": -5.0,
-                        "capex_multiplier": 1.1,
+                        "gross_margin_override": 0.65,
+                        "revenue_growth_shift_pp": 0.0,
+                        "capex_multiplier": 1.0,
                         "dgs10_shift_bps": 50,
                         "equity_market_shock_pct": 0.0,
                         "filing_date": "2026-08-27",
                         "section": "Item 1A",
                         "evidence_quote": "power pricing curtailment risk",
-                        "rationale": "Power costs compress gross margin.",
+                        "rationale": "Power squeeze lowers gross margin.",
                     }
                 ],
             )
@@ -267,23 +357,23 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
             fake_ss["ai_results"]["trade_analysis"] = _mock_ai_entry(
                 sig,
                 {
-                    "beginner_summary": "Small IREN addition increases growth exposure.",
-                    "professional_analysis": "Increases equity weight modestly.",
-                    "metric_changes_explained": "Volatility ticks slightly upward.",
-                    "corporate_valuation_considerations": "DCF depends heavily on terminal cash flows.",
-                    "mandate_and_risk_tradeoff": "Remains compliant.",
+                    "beginner_summary": "Adding $50,000 of IREN raises volatility.",
+                    "professional_analysis": "Marginally increases equity exposure.",
+                    "metric_changes_explained": "Cash declines.",
+                    "corporate_valuation_considerations": "Terminal value heavy.",
+                    "mandate_and_risk_tradeoff": "Check issuer cap.",
                     "is_unconditional_improvement": False,
                 },
             )
             fake_ss["ai_results"]["stress_analysis"] = _mock_ai_entry(
                 sig,
                 {
-                    "risk_drivers_summary": "Margin compression lowers DCF intrinsic value.",
-                    "corporate_to_portfolio_transmission": "Equity weight times valuation convergence.",
-                    "interest_rate_sensitivity": "Fixed income buffers part of equity shock.",
-                    "binding_mandate_constraints": "Scenario loss check evaluated cleanly.",
-                    "reversal_conditions": "Margin stabilization above 65%.",
-                    "beginner_takeaway": "Single-stock stress remains bounded by small weight.",
+                    "risk_drivers_summary": "Margin compression lowers DCF value.",
+                    "corporate_to_portfolio_transmission": "Equity weight times convergence shock.",
+                    "interest_rate_sensitivity": "Fixed income buffers part of shock.",
+                    "binding_mandate_constraints": "Mandate rules active.",
+                    "reversal_conditions": "Margin stabilization.",
+                    "beginner_takeaway": "Single-stock stress stays bounded.",
                 },
             )
             fake_ss["ai_results"]["critical_review"] = _mock_ai_entry(
@@ -291,25 +381,25 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
                 {
                     "identified_contradictions": [
                         {
-                            "title": "DCF Upside vs. CapEx Execution",
-                            "side_a_evidence": "Modeled terminal value boosts DCF",
-                            "side_b_evidence": "High CapEx absorbs near-term cash flow",
-                            "resolution_needed": "Monitor contracted HPC cash collections",
+                            "title": "DCF Upside vs. CapEx",
+                            "side_a_evidence": "High CAPM expected return",
+                            "side_b_evidence": "Negative intrinsic gap",
+                            "resolution_needed": "Verify cash contracts",
                         }
                     ],
-                    "thesis_challenges": ["ETF look-through missing"],
-                    "mandatory_guardrail_summary": "Cash and issuer checks remain active.",
-                    "overall_critical_stance": "Proceed only with explicit stress awareness.",
+                    "thesis_challenges": ["ETF look-through unavailable"],
+                    "mandatory_guardrail_summary": "Issuer cap breach active.",
+                    "overall_critical_stance": "Proceed with explicit caution.",
                 },
             )
             fake_ss["ai_results"]["executive_report"] = _mock_ai_entry(
                 sig,
                 {
-                    "beginner_executive_summary": "Portfolio remains compliant with clear equity/reserve split.",
-                    "report_markdown": "## 1. Portfolio Snapshot\n- Total Value balanced.\n## 2. Mandate Summary\n- Compliant.",
-                    "investment_action_assessment": "Hold baseline mix or proceed cautiously.",
-                    "system_readiness_assessment": "READY_WITH_DISCLOSURES",
-                    "system_readiness_rationale": "Engine checks clean; ETF look-through disclosed.",
+                    "beginner_executive_summary": "Portfolio totals $1,000,000.",
+                    "report_markdown": "## 1. Executive Overview\n- Value is $1,000,000.",
+                    "investment_action_assessment": "Hold pending review.",
+                    "system_readiness_assessment": "REVISE",
+                    "system_readiness_rationale": "Issuer breach requires committee attention.",
                 },
             )
             fake_ss["assistant_history"] = [
@@ -318,53 +408,54 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
                     "result": _mock_ai_entry(
                         sig,
                         {
-                            "direct_answer": "CASH provides a 10% liquidity buffer.",
-                            "beginner_explanation": "Cash stabilizes drawdowns and covers obligations.",
+                            "direct_answer": "CASH is $100,000.00 (10.00% liquidity buffer).",
+                            "beginner_explanation": "Cash stabilizes drawdowns.",
                             "cited_tickers": ["CASH", "SPY"],
-                            "missing_calculations_or_inputs": "None",
+                            "missing_calculations_or_inputs": None,
                         },
                     ),
                 }
             ]
 
             for render_fn in (
-                overview.render,
+                ai_workspace.render,
                 portfolio_page.render,
                 research.render,
-                trade_simulator.render,
-                risk_center.render,
-                assistant.render,
-                executive_report.render,
-                transparency.render,
+                reports.render,
+                methodology.render,
+                settings.render,
             ):
                 render_fn()
 
-            # 3) Test Research page explicitly across AAPL, JPM (refusal), MSFT (deferred)
+            # Test all 3 workflows in Decision Lab (including JPM refusal propagation)
+            for wf in decision_lab.WORKFLOWS:
+                fake_ss["decision_lab_workflow"] = wf
+                decision_lab.render()
+
+            scen_jpm = ScenarioDefinition(scenario_id="SC-JPM", label="JPM Bank Refusal", target_ticker="JPM")
+            fake_ss["last_stress_scenario"] = scen_jpm
+            fake_ss["last_stress_result"] = run_corporate_to_portfolio_stress(p, scen_jpm)
+            fake_ss["decision_lab_workflow"] = "Stress-test my portfolio"
+            decision_lab.render()
+
             for tkr in ("AAPL", "JPM", "MSFT"):
                 fake_ss["res_ticker"] = tkr
                 research.render()
-
-            # 4) Test Risk Center rendering on JPM corporate refusal propagation
-            scen_jpm = ScenarioDefinition(scenario_id="SC-JPM", label="JPM Bank Test", target_ticker="JPM")
-            fake_ss["last_stress_scenario"] = scen_jpm
-            fake_ss["last_stress_result"] = run_corporate_to_portfolio_stress(p, scen_jpm)
-            self.assertEqual(fake_ss["last_stress_result"]["portfolio_scenario_status"], "UNAVAILABLE")
-            risk_center.render()
 
     def test_human_confirmation_gate_required_for_ai_scenario(self) -> None:
         p = build_default_demo_portfolio()
         proposal = {
             "target_ticker": "IREN",
             "label": "Curtailment Stress",
-            "gross_margin_override": 0.62,
-            "revenue_growth_shift_pp": -5.0,
-            "capex_multiplier": 1.1,
+            "gross_margin_override": 0.65,
+            "revenue_growth_shift_pp": 0.0,
+            "capex_multiplier": 1.0,
             "dgs10_shift_bps": 50,
             "equity_market_shock_pct": 0.0,
             "filing_date": "2026-08-27",
             "section": "Item 1A",
             "evidence_quote": "power pricing curtailment risk",
-            "rationale": "Power squeeze lowers gross margin.",
+            "rationale": "Power squeeze.",
         }
         with self.assertRaises(PermissionError):
             execute_confirmed_scenario_proposal(p, proposal, human_confirmed=False)

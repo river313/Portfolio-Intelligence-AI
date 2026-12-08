@@ -1,129 +1,208 @@
 """
-ui/pages/portfolio.py — My Portfolio & Mandate Configuration Workspace
+ui/pages/portfolio.py — Simplified Portfolio Builder & Expandable Mandate Settings
 """
 
 from __future__ import annotations
 
+import pandas as pd
 import streamlit as st
 
 from core.mandate_engine import evaluate_mandate, get_mandate_presets
+from core.market_data import get_actual_unadjusted_prices
 from core.models import MandateConstraints
 from core.portfolio_engine import (
     analyze_portfolio,
-    build_portfolio_from_quantities,
     build_portfolio_from_target_weights,
 )
 from core.universe import ALL_MARKET_TICKERS, COMMON_AS_OF_DATE, UNIVERSE
-from ui.components import render_kpi_row, render_mandate_table, render_page_header
+from ui.components import (
+    render_eyebrow_header,
+    render_kpi_row,
+    render_mandate_table,
+)
 from ui.formatting import fmt_currency, fmt_pct
-from ui.state import DEFAULT_DEMO_WEIGHTS, build_default_demo_portfolio, set_active_portfolio
+from ui.state import build_default_demo_portfolio, set_active_portfolio
+
+
+def _ensure_draft_from_active(portfolio) -> None:
+    """Keep an editable holdings draft in session state synchronized when portfolio switches."""
+    sig = f"{portfolio.portfolio_id}:{len(portfolio.holdings)}:{round(portfolio.total_value, 2)}:{round(portfolio.cash_balance, 2)}"
+    if st.session_state.get("pf_draft_source_sig") != sig or "pf_draft_rows" not in st.session_state:
+        prices = get_actual_unadjusted_prices()
+        tot = portfolio.total_value
+        rows = []
+        for h in portfolio.holdings:
+            if h.quantity <= 0:
+                continue
+            amt = h.quantity * prices.get(h.ticker, h.market_price)
+            pct = (amt / tot * 100.0) if tot > 0 else 0.0
+            rows.append(
+                {
+                    "Ticker": h.ticker,
+                    "Investment Name": UNIVERSE[h.ticker].name,
+                    "Allocation (%)": round(pct, 2),
+                }
+            )
+        st.session_state["pf_draft_rows"] = rows
+        st.session_state["pf_draft_capital"] = float(round(tot, 2))
+        st.session_state["pf_draft_source_sig"] = sig
 
 
 def render() -> None:
     portfolio = st.session_state["active_portfolio"]
     analytics = analyze_portfolio(portfolio)
     mandate = evaluate_mandate(portfolio, analytics)
+    _ensure_draft_from_active(portfolio)
 
-    render_page_header(
-        "My Portfolio & Mandate",
-        "Build or customize any portfolio using target weights or exact share quantities, and configure institutional constraints.",
-        badges=[(f"Active ID: {portfolio.portfolio_id}", "info")],
+    render_eyebrow_header(
+        "Portfolio Management",
+        "My Portfolio",
+        "Manage investments cleanly, monitor allocated vs. unallocated cash, and inspect policy constraints.",
+        badges=[(f"ID: {portfolio.portfolio_id}", "info")],
     )
+
+    draft_rows = st.session_state.get("pf_draft_rows", [])
+    draft_capital = float(st.session_state.get("pf_draft_capital", analytics["total_value"]))
+    alloc_pct = sum(float(r.get("Allocation (%)", 0.0) or 0.0) for r in draft_rows)
+    alloc_usd = draft_capital * (alloc_pct / 100.0)
+    rem_pct = 100.0 - alloc_pct
+    rem_usd = draft_capital - alloc_usd
 
     render_kpi_row(
         [
-            {"label": "Total Capital", "value": fmt_currency(analytics["total_value"], 0), "tone": "info"},
-            {"label": "Invested Securities", "value": fmt_currency(analytics["invested_value"], 0), "tone": "muted"},
-            {"label": "Cash Reserve", "value": fmt_currency(analytics["cash_balance"], 0), "sub": fmt_pct(analytics["cash_weight_pct"]), "tone": "pass"},
+            {"label": "Total Capital", "value": fmt_currency(draft_capital, 0), "sub": f"Active Saved: {fmt_currency(analytics['total_value'], 0)}", "tone": "muted"},
+            {"label": "Allocated Investments", "value": fmt_currency(alloc_usd, 0), "sub": f"{alloc_pct:.2f}% across {len(draft_rows)} holding(s)", "tone": "info"},
             {
-                "label": "Active Equity Exposure",
-                "value": fmt_pct(analytics["equity_weight_pct"]),
-                "sub": f"Limit: <= {portfolio.constraints.max_equity_pct:.1f}%",
-                "tone": "pass" if analytics["equity_weight_pct"] <= portfolio.constraints.max_equity_pct + 1e-4 else "fail",
+                "label": "Remaining / Unallocated Cash",
+                "value": fmt_currency(rem_usd, 0),
+                "sub": f"{rem_pct:.2f}% cash reserve",
+                "tone": "pass" if rem_pct >= -1e-4 else "fail",
+            },
+            {
+                "label": "Mandate Posture",
+                "value": "COMPLIANT" if mandate["mandatory_compliant"] else "BREACH",
+                "sub": f"Equity: {fmt_pct(analytics['equity_weight_pct'])} | Max Issuer: {fmt_pct(analytics['max_direct_issuer_pct'])}",
+                "tone": "pass" if mandate["mandatory_compliant"] else "fail",
             },
         ]
     )
 
+    top_a, top_b = st.columns([2.2, 1.0])
+    with top_a:
+        pf_name = st.text_input("Portfolio Name", value=portfolio.name, key="pf_name_input")
+    with top_b:
+        if st.button("Load Baseline Portfolio ($1M)", key="pf_reset_baseline", use_container_width=True):
+            set_active_portfolio(build_default_demo_portfolio())
+            st.session_state.pop("pf_draft_source_sig", None)
+            st.success("Restored Baseline Institutional Portfolio.")
+            st.rerun()
+
+    st.number_input(
+        "Total Portfolio Capital ($)",
+        min_value=1_000.0,
+        max_value=500_000_000.0,
+        value=float(draft_capital),
+        step=10_000.0,
+        key="pf_draft_capital",
+    )
+
+    # --- Editable Holdings Table + Add/Remove Controls ---
+    st.subheader("Portfolio Holdings")
+    st.caption("Edit Allocation (%) directly below or add/remove supported securities. Unallocated capital stays in Cash automatically unless over 100%.")
+
+    draft_df = pd.DataFrame(draft_rows) if draft_rows else pd.DataFrame(columns=["Ticker", "Investment Name", "Allocation (%)"])
+    for row in draft_rows:
+        row["Investment Amount ($)"] = round(draft_capital * (float(row["Allocation (%)"]) / 100.0), 2)
+    if draft_rows:
+        draft_df = pd.DataFrame(draft_rows)[["Ticker", "Investment Name", "Allocation (%)", "Investment Amount ($)"]]
+    else:
+        draft_df = pd.DataFrame(columns=["Ticker", "Investment Name", "Allocation (%)", "Investment Amount ($)"])
+
+    edited_df = st.data_editor(
+        draft_df,
+        use_container_width=True,
+        hide_index=True,
+        disabled=["Ticker", "Investment Name", "Investment Amount ($)"],
+        column_config={
+            "Allocation (%)": st.column_config.NumberColumn("Allocation (%)", min_value=0.0, max_value=100.0, step=1.0, format="%.2f"),
+            "Investment Amount ($)": st.column_config.NumberColumn("Investment Amount ($)", format="$%,.2f"),
+        },
+        key="pf_holdings_editor",
+    )
+
+    # Sync edited weights back cleanly
+    if isinstance(edited_df, pd.DataFrame) and not edited_df.empty:
+        new_rows = []
+        for _, r in edited_df.iterrows():
+            new_rows.append(
+                {
+                    "Ticker": str(r["Ticker"]),
+                    "Investment Name": str(r["Investment Name"]),
+                    "Allocation (%)": float(r["Allocation (%)"] or 0.0),
+                }
+            )
+        st.session_state["pf_draft_rows"] = new_rows
+        draft_rows = new_rows
+
+    # Recompute live validation after possible edits
+    alloc_pct = sum(float(r.get("Allocation (%)", 0.0) or 0.0) for r in draft_rows)
+    rem_pct = 100.0 - alloc_pct
+
+    add_c1, add_c2, add_c3 = st.columns([1.4, 1.0, 0.9])
+    existing_t = {r["Ticker"] for r in draft_rows}
+    available_to_add = [t for t in ALL_MARKET_TICKERS if t not in existing_t]
+    with add_c1:
+        add_tkr = st.selectbox(
+            "Add Supported Security",
+            options=available_to_add or ["All supported securities held"],
+            format_func=lambda t: f"{t} — {UNIVERSE[t].name}" if t in UNIVERSE else t,
+            key="pf_add_tkr",
+            disabled=not available_to_add,
+        )
+    with add_c2:
+        add_pct = st.number_input("New Allocation (%)", 0.0, 100.0, min(5.0, max(0.0, rem_pct)), 1.0, key="pf_add_pct", disabled=not available_to_add)
+    with add_c3:
+        st.markdown("<div style='height:1.65rem;'></div>", unsafe_allow_html=True)
+        if st.button("Add Position", key="pf_add_btn", use_container_width=True, disabled=not available_to_add):
+            draft_rows.append(
+                {
+                    "Ticker": add_tkr,
+                    "Investment Name": UNIVERSE[add_tkr].name,
+                    "Allocation (%)": float(add_pct),
+                }
+            )
+            st.session_state["pf_draft_rows"] = draft_rows
+            st.rerun()
+
+    if draft_rows:
+        rem_c1, rem_c2 = st.columns([2.4, 0.9])
+        with rem_c1:
+            rm_tkr = st.selectbox(
+                "Remove Holding",
+                options=[r["Ticker"] for r in draft_rows],
+                format_func=lambda t: f"{t} — {UNIVERSE[t].name}",
+                key="pf_rm_tkr",
+            )
+        with rem_c2:
+            st.markdown("<div style='height:1.65rem;'></div>", unsafe_allow_html=True)
+            if st.button("Remove Selected", key="pf_rm_btn", use_container_width=True):
+                st.session_state["pf_draft_rows"] = [r for r in draft_rows if r["Ticker"] != rm_tkr]
+                st.rerun()
+
+    # Clear explicit validation feedback (never silently normalize!)
+    if rem_pct < -0.05:
+        st.error(f"Total investment allocation is {alloc_pct:.2f}% (exceeds 100.00% by {abs(rem_pct):.2f}%). Reduce allocations or remove a holding before applying.")
+    else:
+        st.success(f"Valid allocation: {alloc_pct:.2f}% invested + {max(0.0, rem_pct):.2f}% in Cash = 100.00% total.")
+
+    # --- Expandable Advanced Portfolio Settings ---
     presets = get_mandate_presets()
     preset_names = list(presets.keys())
     cur_preset = portfolio.constraints.preset_name if portfolio.constraints.preset_name in presets else preset_names[0]
 
-    col_left, col_right = st.columns([1.05, 1.0])
-
-    with col_left:
-        st.subheader("1. Portfolio Allocation Builder")
-        if st.button("Reset to Balanced Institutional Baseline ($1,000,000)", key="pf_reset_baseline"):
-            set_active_portfolio(build_default_demo_portfolio())
-            st.success("Baseline Balanced Institutional Portfolio restored.")
-            st.rerun()
-
-        pf_name = st.text_input("Portfolio Name", value=portfolio.name, key="pf_name_input")
-        pf_id = st.text_input("Portfolio Identifier", value=portfolio.portfolio_id, key="pf_id_input")
-        builder_mode = st.radio(
-            "Construction Mode",
-            ["Target Weights (% of Capital)", "Exact Share Quantities + Cash"],
-            horizontal=True,
-            key="pf_builder_mode",
-        )
-
-        cur_weights = analytics["weights"]
-        if builder_mode.startswith("Target Weights"):
-            total_cap = st.number_input(
-                "Total Portfolio Capital ($)",
-                min_value=1000.0,
-                max_value=500_000_000.0,
-                value=float(round(analytics["total_value"], 2)),
-                step=10_000.0,
-                key="pf_total_cap",
-            )
-            st.caption("Specify percentage allocations across supported assets and cash (auto-normalizable or exact 100%).")
-            input_pcts = {}
-            cols = st.columns(3)
-            all_keys = ALL_MARKET_TICKERS + ["CASH"]
-            for idx, t in enumerate(all_keys):
-                default_val = float(round(cur_weights.get(t, DEFAULT_DEMO_WEIGHTS.get(t, 0.0)) * 100.0, 2))
-                with cols[idx % 3]:
-                    input_pcts[t] = st.number_input(
-                        f"{t} (%)",
-                        min_value=0.0,
-                        max_value=100.0,
-                        value=default_val,
-                        step=1.0,
-                        key=f"pf_w_{t}",
-                    )
-            sum_pct = sum(input_pcts.values())
-            if abs(sum_pct - 100.0) <= 0.05:
-                st.success(f"Target Allocation Total: {sum_pct:.2f}% (Valid)")
-            else:
-                st.warning(f"Target Allocation Total: {sum_pct:.2f}% (Must equal 100.00% or use Normalize)")
-            auto_norm = st.checkbox("Normalize weights proportionally to 100% on apply", value=False, key="pf_auto_norm")
-        else:
-            cash_qty = st.number_input(
-                "Cash Balance ($)",
-                min_value=0.0,
-                max_value=500_000_000.0,
-                value=float(round(analytics["cash_balance"], 2)),
-                step=5000.0,
-                key="pf_cash_qty",
-            )
-            cur_qty_map = {h.ticker: h.quantity for h in portfolio.holdings}
-            input_qtys = {}
-            cols = st.columns(3)
-            for idx, t in enumerate(ALL_MARKET_TICKERS):
-                with cols[idx % 3]:
-                    input_qtys[t] = st.number_input(
-                        f"{t} Shares",
-                        min_value=0.0,
-                        max_value=10_000_000.0,
-                        value=float(round(cur_qty_map.get(t, 0.0), 4)),
-                        step=10.0,
-                        key=f"pf_q_{t}",
-                    )
-
-    with col_right:
-        st.subheader("2. Mandate & Policy Constraints")
+    with st.expander("Advanced Portfolio Settings (Mandate Rules, Fees & Benchmark)", expanded=False):
         selected_preset = st.selectbox(
-            "Load Mandate Preset",
+            "Mandate Preset",
             options=preset_names,
             index=preset_names.index(cur_preset),
             key="pf_preset_sel",
@@ -145,14 +224,7 @@ def render() -> None:
         with m2:
             max_iss = st.number_input("Max Direct Single Issuer (%)", 1.0, 100.0, float(base_c.max_single_issuer_pct), 0.5, key="pf_max_iss")
             max_eq = st.number_input("Max Equity Allocation (%)", 0.0, 100.0, float(base_c.max_equity_pct), 1.0, key="pf_max_eq")
-            max_vol = st.number_input(
-                "Max Volatility Ceiling (%, 0 = Uncapped)",
-                0.0,
-                60.0,
-                float(base_c.max_volatility_pct or 0.0),
-                0.5,
-                key="pf_max_vol",
-            )
+            max_vol = st.number_input("Max Volatility Ceiling (%, 0 = Uncapped)", 0.0, 60.0, float(base_c.max_volatility_pct or 0.0), 0.5, key="pf_max_vol")
             downside_alert = st.number_input("Scenario Loss Alert (%)", 1.0, 60.0, float(base_c.downside_alert_pct), 0.5, key="pf_down_alert")
 
         f1, f2 = st.columns(2)
@@ -161,7 +233,7 @@ def render() -> None:
         with f2:
             tx_bps = st.number_input("Transaction Cost (bps)", 0.0, 200.0, float(base_c.transaction_cost_bps), 2.5, key="pf_tx_bps")
 
-    if st.button("Apply Portfolio & Mandate Configuration", type="primary", key="pf_apply_btn"):
+    if st.button("Apply Portfolio Configuration", type="primary", key="pf_apply_btn", disabled=(rem_pct < -0.05)):
         constraints = MandateConstraints(
             preset_name=selected_preset,
             benchmark_ticker=bm,
@@ -176,45 +248,29 @@ def render() -> None:
             advisory_fee_bps=adv_bps,
             transaction_cost_bps=tx_bps,
         )
+        target_weights = {r["Ticker"]: float(r["Allocation (%)"]) / 100.0 for r in draft_rows if float(r["Allocation (%)"]) > 0}
+        if rem_pct > 1e-4:
+            target_weights["CASH"] = max(0.0, rem_pct) / 100.0
+
         try:
-            if builder_mode.startswith("Target Weights"):
-                raw_sum = sum(input_pcts.values())
-                if raw_sum <= 0:
-                    st.error("Total allocation must be positive.")
-                elif not auto_norm and abs(raw_sum - 100.0) > 0.1:
-                    st.error(f"Target allocations sum to {raw_sum:.2f}%. Adjust to 100% or enable normalization.")
-                else:
-                    norm_weights = {t: v / raw_sum for t, v in input_pcts.items() if v > 0}
-                    new_p = build_portfolio_from_target_weights(
-                        portfolio_id=pf_id.strip() or "PI-CUSTOM",
-                        name=pf_name.strip() or "Custom Portfolio",
-                        total_capital_usd=float(total_cap),
-                        target_weights=norm_weights,
-                        constraints=constraints,
-                        as_of_date=COMMON_AS_OF_DATE,
-                    )
-                    set_active_portfolio(new_p)
-                    st.success("Active portfolio updated. Prior simulated trades/stress results cleared and prior AI briefs flagged stale.")
-                    st.rerun()
-            else:
-                clean_qtys = {t: float(q) for t, q in input_qtys.items() if float(q) > 0}
-                new_p = build_portfolio_from_quantities(
-                    portfolio_id=pf_id.strip() or "PI-CUSTOM",
-                    name=pf_name.strip() or "Custom Portfolio",
-                    cash_balance=float(cash_qty),
-                    quantities=clean_qtys,
-                    constraints=constraints,
-                    as_of_date=COMMON_AS_OF_DATE,
-                )
-                set_active_portfolio(new_p)
-                st.success("Active portfolio updated from share quantities.")
-                st.rerun()
+            new_p = build_portfolio_from_target_weights(
+                portfolio_id=portfolio.portfolio_id,
+                name=pf_name.strip() or "Custom Portfolio",
+                total_capital_usd=draft_capital,
+                target_weights=target_weights,
+                constraints=constraints,
+                as_of_date=COMMON_AS_OF_DATE,
+            )
+            set_active_portfolio(new_p)
+            st.session_state.pop("pf_draft_source_sig", None)
+            st.success("Active portfolio updated cleanly. Previous AI insights now show STALE indicators.")
+            st.rerun()
         except Exception as exc:
-            st.error(f"Portfolio validation error: {exc}")
+            st.error(f"Could not build portfolio: {exc}")
 
     st.divider()
-    st.subheader("Active Policy & Mandate Compliance Check")
+    st.subheader("Active Policy & Mandate Compliance")
     render_mandate_table(mandate)
     st.caption(
-        "Universe Disclosure: Pooled ETFs (SPY, QQQ, ACWI, LQD) count as zero direct single-corporate-issuer weight unless underlying constituent data is provided."
+        "Pooled ETFs (SPY, QQQ, ACWI, LQD) report zero direct single-issuer weight because constituent look-through data is unavailable."
     )

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from ai.client import AIResponseEnvelope, TransportFn, call_genai_chat, ingest_manual_protocol_response
+from ai.client import AIResponseEnvelope, TransportFn, call_genai_chat, get_rate_limit_status, ingest_manual_protocol_response
 from ai.context_builder import build_portfolio_context, compute_portfolio_signature
 from ai.output_validator import ValidationReport, validate_ai_response
 from ai.prompts import ask_portfolio_prompts, portfolio_analysis_prompts
@@ -114,6 +114,36 @@ def answer_portfolio_question(
         active_portfolio_signature=ctx["portfolio_signature"],
         extra_allowlist=extra_nums,
     )
+    initial_errors = list(val.errors)
+    retry_attempted = False
+    retry_recovered = False
+
+    if (
+        manual_raw_response is None
+        and env.status == "OK"
+        and val.status == "REJECTED"
+        and get_rate_limit_status()["remaining_last_60s"] > 0
+    ):
+        retry_attempted = True
+        fix_usr = (
+            f"{usr_p}\n\n"
+            f"VALIDATOR REJECTION FEEDBACK (CORRECTIVE RETRY 1/1):\n"
+            f"Your previous JSON output was rejected for these exact reasons: {val.errors}.\n"
+            f"Do NOT calculate or write any summed, rounded, or unprinted numbers/percentages not literally "
+            f"present in the JSON input above. Fix ONLY the rejected claims while preserving the exact JSON schema."
+        )
+        retry_env = call_genai_chat(sys_p, fix_usr, model=model, transport_fn=transport_fn)
+        retry_val = validate_ai_response(
+            "ask_portfolio",
+            retry_env,
+            ctx,
+            active_portfolio_signature=ctx["portfolio_signature"],
+            extra_allowlist=extra_nums,
+        )
+        env = retry_env
+        val = retry_val
+        retry_recovered = val.is_valid
+
     return {
         "task_type": "ask_portfolio",
         "question": question,
@@ -122,4 +152,10 @@ def answer_portfolio_question(
         "validation": val,
         "extra_engine_lookup": extra,
         "manual_prompt_bundle": env.manual_prompt_bundle,
+        "corrective_audit": {
+            "attempted": retry_attempted,
+            "recovered": retry_recovered,
+            "initial_errors": initial_errors,
+            "final_status": val.status,
+        },
     }

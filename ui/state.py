@@ -1,10 +1,8 @@
 """
-ui/state.py — Shared Session State Management & Stale AI Detection
+ui/state.py — Shared Session State Management, 5+2 Navigation & Stale AI Detection
 """
 
 from __future__ import annotations
-
-from typing import Any, Dict
 
 import streamlit as st
 
@@ -14,16 +12,20 @@ from core.models import Portfolio
 from core.portfolio_engine import build_portfolio_from_target_weights
 from core.universe import COMMON_AS_OF_DATE
 
-NAV_SECTIONS = [
-    "Overview",
+PRIMARY_NAV_SECTIONS = [
+    "AI Workspace",
     "My Portfolio",
     "Investment Research",
-    "Trade Simulator",
-    "Risk Center",
-    "AI Assistant",
-    "Executive Report",
-    "Transparency Center",
+    "Decision Lab",
+    "Reports",
 ]
+
+SECONDARY_NAV_SECTIONS = [
+    "Methodology & Validation",
+    "Settings",
+]
+
+NAV_SECTIONS = PRIMARY_NAV_SECTIONS + SECONDARY_NAV_SECTIONS
 
 DEFAULT_DEMO_WEIGHTS = {
     "SPY": 0.50,
@@ -63,24 +65,38 @@ def ensure_session_state() -> None:
         st.session_state["ai_in_flight"] = False
     if "assistant_history" not in st.session_state:
         st.session_state["assistant_history"] = []
-    if "nav_section" not in st.session_state:
-        st.session_state["nav_section"] = NAV_SECTIONS[0]
+    if "nav_section" not in st.session_state or st.session_state["nav_section"] not in NAV_SECTIONS:
+        st.session_state["nav_section"] = PRIMARY_NAV_SECTIONS[0]
+    if "decision_lab_workflow" not in st.session_state:
+        st.session_state["decision_lab_workflow"] = "Simulate a trade"
+    if "pending_workflow_intent" not in st.session_state:
+        st.session_state["pending_workflow_intent"] = None
+    if "routed_trade_simulation" not in st.session_state:
+        st.session_state["routed_trade_simulation"] = None
+    if "ai_explanation_mode" not in st.session_state:
+        st.session_state["ai_explanation_mode"] = "Both (Plain-English & Institutional)"
 
 
 def set_active_portfolio(new_portfolio: Portfolio, preserve_ai: bool = False) -> None:
     """
     Update the active portfolio and clear dependent simulated trade / stress state.
     Previously generated AI results are kept with their old portfolio_signature so stale
-    indicators automatically trigger (unless preserve_ai=False leaves signature comparison intact).
+    indicators automatically trigger.
     """
     st.session_state["active_portfolio"] = new_portfolio
     st.session_state["last_trade_impact"] = None
     st.session_state["last_stress_scenario"] = None
     st.session_state["last_stress_result"] = None
-    if not preserve_ai:
-        # Leave existing ai_results entries in place so UI displays explicit STALE badges;
-        # new requests overwrite per slot.
-        pass
+    st.session_state["pending_workflow_intent"] = None
+    st.session_state["routed_trade_simulation"] = None
+
+
+def reset_new_ai_session() -> None:
+    """Navigate to AI Workspace and reset active composer/router drafts cleanly."""
+    st.session_state["nav_section"] = "AI Workspace"
+    st.session_state["ws_question_input"] = ""
+    st.session_state["pending_workflow_intent"] = None
+    st.session_state["routed_trade_simulation"] = None
 
 
 def get_active_signature() -> str:

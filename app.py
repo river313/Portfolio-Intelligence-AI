@@ -1,5 +1,5 @@
 """
-app.py — Portfolio Intelligence AI (Production Investment Intelligence Application)
+app.py — Portfolio Intelligence AI (AI-First Investment Intelligence Application)
 
 Run locally:
   streamlit run app.py --server.port 8501
@@ -20,96 +20,123 @@ if str(ROOT) not in sys.path:
 
 import streamlit as st
 
-from ai.client import get_ai_config, get_rate_limit_status
-from ui.formatting import fmt_currency
+from ai.client import get_ai_config
+from core.portfolio_engine import analyze_portfolio
+from ui.formatting import fmt_currency, fmt_pct
 from ui.pages import (
-    assistant,
-    executive_report,
-    overview,
+    ai_workspace,
+    decision_lab,
+    methodology,
     portfolio,
+    reports,
     research,
-    risk_center,
-    trade_simulator,
-    transparency,
+    settings,
 )
-from ui.state import NAV_SECTIONS, ensure_session_state
+from ui.state import (
+    PRIMARY_NAV_SECTIONS,
+    SECONDARY_NAV_SECTIONS,
+    ensure_session_state,
+    reset_new_ai_session,
+)
 from ui.theme import COLORS, inject_theme
 
 PAGE_DISPATCH = {
-    "Overview": overview.render,
+    "AI Workspace": ai_workspace.render,
     "My Portfolio": portfolio.render,
     "Investment Research": research.render,
-    "Trade Simulator": trade_simulator.render,
-    "Risk Center": risk_center.render,
-    "AI Assistant": assistant.render,
-    "Executive Report": executive_report.render,
-    "Transparency Center": transparency.render,
+    "Decision Lab": decision_lab.render,
+    "Reports": reports.render,
+    "Methodology & Validation": methodology.render,
+    "Settings": settings.render,
+}
+
+NAV_ICONS = {
+    "AI Workspace": ":material/auto_awesome:",
+    "My Portfolio": ":material/account_balance_wallet:",
+    "Investment Research": ":material/search:",
+    "Decision Lab": ":material/science:",
+    "Reports": ":material/description:",
+    "Methodology & Validation": ":material/verified_user:",
+    "Settings": ":material/settings:",
 }
 
 
+def _render_nav_group(items: list[str], active_section: str) -> None:
+    for item in items:
+        icon = NAV_ICONS.get(item)
+        if item == active_section:
+            st.markdown(
+                f'<div class="pi-nav-active"><span>{html.escape(item)}</span><span class="pi-nav-dot"></span></div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            if st.button(item, icon=icon, key=f"nav_btn_{item}", use_container_width=True):
+                st.session_state["nav_section"] = item
+                st.rerun()
+
+
 def render_sidebar() -> str:
-    """Render institutional navigation, active portfolio summary, and AI connectivity status."""
+    """Render modern desktop AI productivity sidebar with 5 primary + 2 secondary sections."""
     active_p = st.session_state["active_portfolio"]
+    analytics = analyze_portfolio(active_p)
     ai_cfg = get_ai_config()
-    rate = get_rate_limit_status()
+    active_sec = st.session_state.get("nav_section", PRIMARY_NAV_SECTIONS[0])
 
     with st.sidebar:
         st.markdown(
             f"""
-            <div style="padding:0.2rem 0 0.75rem 0;border-bottom:1px solid {COLORS['border']};">
-              <div style="font-size:1.12rem;font-weight:700;color:{COLORS['text_primary']};letter-spacing:-0.01em;">
-                Portfolio Intelligence AI
-              </div>
-              <div style="font-size:0.78rem;color:{COLORS['text_secondary']};margin-top:0.15rem;">
-                Financial intelligence. Informed decisions.
+            <div style="display:flex;align-items:center;gap:0.65rem;padding:0.15rem 0 0.85rem 0;">
+              <div style="width:32px;height:32px;border-radius:8px;background:{COLORS['accent']};display:flex;align-items:center;justify-content:center;font-weight:700;color:#FFFFFF;font-size:0.9rem;">PI</div>
+              <div>
+                <div style="font-size:1.0rem;font-weight:700;color:{COLORS['text_primary']};line-height:1.1;">Intelligence</div>
+                <div style="font-size:0.70rem;letter-spacing:0.08em;text-transform:uppercase;color:{COLORS['text_secondary']};">Portfolio AI</div>
               </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        st.markdown('<div class="pi-section-label">Workspace</div>', unsafe_allow_html=True)
-        selected = st.radio(
-            "Navigation",
-            options=NAV_SECTIONS,
-            index=NAV_SECTIONS.index(st.session_state.get("nav_section", NAV_SECTIONS[0])),
-            label_visibility="collapsed",
-            key="nav_radio",
-        )
-        st.session_state["nav_section"] = selected
+        if st.button("New AI Analysis", icon=":material/add:", type="primary", key="nav_new_analysis", use_container_width=True):
+            reset_new_ai_session()
+            st.rerun()
 
+        st.markdown('<div class="pi-section-label">Workspace</div>', unsafe_allow_html=True)
+        _render_nav_group(PRIMARY_NAV_SECTIONS, active_sec)
+
+        net_ret = analytics["modeled_forward"]["net_expected_return_pct"]
         st.markdown(
             f"""
             <div class="pi-sidebar-box">
               <div class="pi-kpi-label">Active Portfolio</div>
-              <div style="font-weight:600;color:{COLORS['text_primary']};">{html.escape(active_p.name)}</div>
-              <div style="color:{COLORS['text_secondary']};font-size:0.82rem;margin-top:0.2rem;">
-                Value: <b style="color:{COLORS['text_primary']};">{html.escape(fmt_currency(active_p.total_value, 0))}</b><br/>
-                Mandate: {html.escape(active_p.constraints.preset_name)}<br/>
-                Cutoff: {html.escape(active_p.as_of_date)}
+              <div style="color:{COLORS['text_muted']};font-size:0.84rem;">{html.escape(active_p.name)}</div>
+              <div style="font-size:1.22rem;font-weight:700;color:{COLORS['text_primary']};margin:0.15rem 0;font-variant-numeric:tabular-nums;">
+                {html.escape(fmt_currency(active_p.total_value, 0))}
+              </div>
+              <div style="font-size:0.80rem;color:{COLORS['positive']};font-variant-numeric:tabular-nums;">
+                {html.escape(fmt_pct(net_ret))} modeled annual return
               </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        key_status = "Configured" if ai_cfg.get("api_key_configured") else "Manual Fallback"
-        key_color = COLORS["positive"] if ai_cfg.get("api_key_configured") else COLORS["warning"]
+        connected = bool(ai_cfg.get("api_key_configured"))
+        dot_color = COLORS["positive"] if connected else COLORS["warning"]
+        conn_text = "AI engine connected" if connected else "Manual protocol mode"
         st.markdown(
             f"""
-            <div class="pi-sidebar-box">
-              <div class="pi-kpi-label">AI Engine Status</div>
-              <div style="font-size:0.82rem;color:{COLORS['text_secondary']};">
-                Status: <b style="color:{key_color};">{html.escape(key_status)}</b><br/>
-                Model: {html.escape(str(ai_cfg.get('model', 'N/A')))}<br/>
-                Quota Remaining: {rate['remaining_last_60s']}/{rate['limit_per_min']} rpm
-              </div>
+            <div style="display:flex;align-items:center;gap:0.45rem;padding:0.55rem 0.2rem 0.35rem 0.2rem;font-size:0.80rem;color:{COLORS['text_muted']};">
+              <span style="width:8px;height:8px;border-radius:50%;background:{dot_color};display:inline-block;"></span>
+              <span>{html.escape(conn_text)}</span>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    return selected
+        st.divider()
+        _render_nav_group(SECONDARY_NAV_SECTIONS, active_sec)
+
+    return st.session_state.get("nav_section", PRIMARY_NAV_SECTIONS[0])
 
 
 def main() -> None:
@@ -122,7 +149,7 @@ def main() -> None:
     ensure_session_state()
 
     section = render_sidebar()
-    handler = PAGE_DISPATCH.get(section, overview.render)
+    handler = PAGE_DISPATCH.get(section, ai_workspace.render)
     handler()
 
 

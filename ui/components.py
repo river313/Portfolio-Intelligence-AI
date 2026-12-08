@@ -17,7 +17,43 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 import streamlit as st
 
+from ui.formatting import escape_markdown_dollars
 from ui.theme import COLORS
+
+
+def render_safe_md(text: Optional[str]) -> None:
+    """Render Markdown safely with escaped literal currency '$' so KaTeX never triggers."""
+    st.markdown(escape_markdown_dollars(text))
+
+
+def render_eyebrow_header(eyebrow: str, title: str, subtitle: str, badges: Optional[List[tuple[str, str]]] = None) -> None:
+    """Render clean desktop-style workspace header with optional right-aligned status pills."""
+    badge_html = ""
+    if badges:
+        pills = []
+        for text, tone in badges:
+            cls = {
+                "pass": "pi-badge-pass",
+                "fail": "pi-badge-fail",
+                "warn": "pi-badge-warn",
+                "info": "pi-badge-info",
+            }.get(tone, "pi-badge-muted")
+            pills.append(f'<span class="pi-badge {cls}">{html.escape(str(text))}</span>')
+        badge_html = '<div style="display:flex;gap:0.45rem;flex-wrap:wrap;justify-content:flex-end;">' + "".join(pills) + "</div>"
+
+    st.markdown(
+        f"""
+        <div class="pi-page-header">
+          <div>
+            <div class="pi-eyebrow">{html.escape(eyebrow)}</div>
+            <h1 class="pi-page-title">{html.escape(title)}</h1>
+            <div class="pi-page-subtitle">{html.escape(subtitle)}</div>
+          </div>
+          {badge_html}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def render_page_header(title: str, subtitle: str, badges: Optional[List[tuple[str, str]]] = None) -> None:
