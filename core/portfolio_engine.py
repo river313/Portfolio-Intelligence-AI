@@ -567,3 +567,59 @@ def optimize_sleeves(
         "qualifying_count": qualifying,
         "total_evaluated": total_eval,
     }
+
+
+def compute_portfolio_historical_series(portfolio: Portfolio) -> Dict[str, Any]:
+    """
+    Compute 60-month constant-weight monthly rebalanced cumulative wealth ($100 indexed)
+    and monthly drawdown (%) curves when local price cache exists; otherwise return available=False.
+    """
+    stats = load_common_window_monthly_stats()
+    m_rets = stats.get("monthly_returns_df")
+    if not has_local_price_cache() or m_rets is None:
+        return {
+            "available": False,
+            "note": (
+                "Monthly historical wealth series unavailable on clean checkout because "
+                "data/cache/prices/aligned_monthly_adj_close.csv is gitignored; run `python scripts/fetch_all_data.py` to restore."
+            ),
+            "dates": [],
+            "portfolio_wealth": [],
+            "benchmark_wealth": [],
+            "portfolio_drawdown_pct": [],
+            "benchmark_drawdown_pct": [],
+        }
+
+    capm = compute_capm_expected_returns(
+        benchmark_ticker=portfolio.constraints.benchmark_ticker,
+        as_of_date=portfolio.as_of_date,
+    )
+    rf_cash = capm["cash_rate_fedfunds"]
+    bm = portfolio.constraints.benchmark_ticker.upper()
+    weights = portfolio.weights_by_ticker()
+    market_tickers = stats["tickers"]
+
+    w_vec = np.array([weights.get(t, 0.0) for t in market_tickers], dtype=float)
+    port_m = m_rets[market_tickers].values @ w_vec + weights.get("CASH", 0.0) * (rf_cash / 12.0)
+    bm_m = m_rets[bm].values
+
+    port_wealth = 100.0 * np.cumprod(1.0 + port_m)
+    bm_wealth = 100.0 * np.cumprod(1.0 + bm_m)
+
+    port_peaks = np.maximum.accumulate(np.insert(port_wealth, 0, 100.0))[1:]
+    bm_peaks = np.maximum.accumulate(np.insert(bm_wealth, 0, 100.0))[1:]
+    port_dd = ((port_wealth / port_peaks) - 1.0) * 100.0
+    bm_dd = ((bm_wealth / bm_peaks) - 1.0) * 100.0
+
+    dates = [str(d)[:10] for d in m_rets.index]
+    return {
+        "available": True,
+        "window": f"{stats['window_start']} to {stats['window_end']}",
+        "benchmark_ticker": bm,
+        "note": "Constant-weight monthly rebalanced back-test on dividend/split-adjusted prices; NOT realized user returns.",
+        "dates": dates,
+        "portfolio_wealth": [round(float(x), 2) for x in port_wealth],
+        "benchmark_wealth": [round(float(x), 2) for x in bm_wealth],
+        "portfolio_drawdown_pct": [round(float(x), 2) for x in port_dd],
+        "benchmark_drawdown_pct": [round(float(x), 2) for x in bm_dd],
+    }

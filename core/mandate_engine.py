@@ -18,7 +18,50 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from core.models import Portfolio
+from core.models import MandateConstraints, Portfolio
+
+
+def get_mandate_presets() -> Dict[str, MandateConstraints]:
+    """Return standard configurable institutional mandate presets for portfolio creation."""
+    return {
+        "Custom Balanced Portfolio": MandateConstraints(
+            preset_name="Custom Balanced Portfolio",
+            benchmark_ticker="SPY",
+            target_net_return_pct=6.5,
+            min_cash_pct=0.0,
+            min_reserve_pct=3.0,
+            min_liquidity_pct=90.0,
+            max_single_issuer_pct=8.0,
+            max_equity_pct=100.0,
+            max_volatility_pct=None,
+            downside_alert_pct=10.0,
+        ),
+        "Institutional Conservative Reserve": MandateConstraints(
+            preset_name="Institutional Conservative Reserve",
+            benchmark_ticker="SPY",
+            target_net_return_pct=5.5,
+            min_cash_pct=5.0,
+            min_reserve_pct=20.0,
+            min_liquidity_pct=95.0,
+            max_single_issuer_pct=5.0,
+            max_equity_pct=65.0,
+            max_volatility_pct=12.0,
+            downside_alert_pct=8.0,
+        ),
+        "Growth & AI Innovation Mandate": MandateConstraints(
+            preset_name="Growth & AI Innovation Mandate",
+            benchmark_ticker="QQQ",
+            target_net_return_pct=8.0,
+            min_cash_pct=2.0,
+            min_reserve_pct=5.0,
+            min_liquidity_pct=90.0,
+            max_single_issuer_pct=12.0,
+            max_sector_pct=45.0,
+            max_equity_pct=95.0,
+            max_volatility_pct=22.0,
+            downside_alert_pct=15.0,
+        ),
+    }
 
 
 def evaluate_mandate(
