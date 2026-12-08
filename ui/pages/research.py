@@ -61,15 +61,14 @@ def render() -> None:
     )
 
     selectable = [t for t in ALL_MARKET_TICKERS if UNIVERSE[t].asset_class == "equity"]
-    cur_tkr = st.session_state.get("res_ticker", "IREN")
-    idx_tkr = selectable.index(cur_tkr) if cur_tkr in selectable else 0
+    if st.session_state.get("res_ticker") not in selectable:
+        st.session_state["res_ticker"] = "IREN" if "IREN" in selectable else selectable[0]
 
     col_sel, col_info = st.columns([1.0, 2.4])
     with col_sel:
         ticker = st.selectbox(
             "Select Company",
             options=selectable,
-            index=idx_tkr,
             format_func=lambda t: f"{t} — {UNIVERSE[t].name}",
             key="res_ticker",
         )
@@ -187,25 +186,32 @@ def render() -> None:
                 {"label": f"Evaluate Fundamental Value Screens & DCF Scope", "status": "Completed" if caps.dcf_valuation else "Unavailable", "detail": caps.dcf_status_label},
                 {"label": f"AI 10-K Risk & Scenario Extraction", "status": "Running", "detail": ""},
             ]
-            prog_slot = st.empty()
-            with prog_slot.container():
-                render_progress_status_panel(steps)
-
             st.session_state["ai_in_flight"] = True
             try:
-                res = generate_corporate_research(ticker, portfolio=portfolio)
-                st.session_state["ai_results"][slot_key] = res
-                st.session_state["ai_results"]["last_corporate_research"] = res
-                if res["envelope"].response_mode == "UNAVAILABLE":
-                    steps[2]["status"] = "Unavailable"
-                    steps[2]["detail"] = res["envelope"].error_message or "API unavailable"
-                elif res["validation"].is_valid:
-                    steps[2]["status"] = "Completed"
-                    steps[2]["detail"] = f"{res['envelope'].response_mode} | VALID ({len(res['validation'].validated_scenarios)} scenario proposals)"
-                else:
-                    steps[2]["status"] = "Failed"
-                    steps[2]["detail"] = "; ".join(res["validation"].errors)
-                st.session_state[f"res_steps_{ticker}"] = steps
+                with st.status(f"Analyzing {ticker} 10-K Disclosures & Proposals...", expanded=True) as res_status:
+                    prog_slot = st.empty()
+                    with prog_slot.container():
+                        render_progress_status_panel(steps)
+                    res = generate_corporate_research(ticker, portfolio=portfolio)
+                    st.session_state["ai_results"][slot_key] = res
+                    st.session_state["ai_results"]["last_corporate_research"] = res
+                    if res["envelope"].response_mode == "UNAVAILABLE":
+                        steps[2]["status"] = "Unavailable"
+                        steps[2]["detail"] = res["envelope"].error_message or "API unavailable"
+                        res_status.update(label="Corporate Research Unavailable (API Error)", state="error", expanded=True)
+                    elif res["validation"].is_valid:
+                        steps[2]["status"] = "Completed"
+                        steps[2]["detail"] = f"{res['envelope'].response_mode} | VALID ({len(res['validation'].validated_scenarios)} scenario proposals)"
+                        res_status.update(label=f"{ticker} Corporate Research Complete", state="complete", expanded=False)
+                    else:
+                        steps[2]["status"] = "Failed"
+                        steps[2]["detail"] = "; ".join(res["validation"].errors)
+                        res_status.update(label="Corporate Research Flagged by Grounding Validator", state="error", expanded=True)
+                    with prog_slot.container():
+                        render_progress_status_panel(steps)
+                    st.session_state[f"res_steps_{ticker}"] = steps
+            except Exception as exc:
+                st.error(f"Corporate research error: {exc}")
             finally:
                 st.session_state["ai_in_flight"] = False
 

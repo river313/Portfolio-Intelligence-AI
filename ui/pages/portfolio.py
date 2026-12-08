@@ -97,11 +97,11 @@ def render() -> None:
             st.success("Restored Baseline Institutional Portfolio.")
             st.rerun()
 
+    st.session_state.setdefault("pf_draft_capital", float(draft_capital))
     st.number_input(
         "Total Portfolio Capital ($)",
         min_value=1_000.0,
         max_value=500_000_000.0,
-        value=float(draft_capital),
         step=10_000.0,
         key="pf_draft_capital",
     )

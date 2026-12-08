@@ -64,22 +64,23 @@ def _render_trade_workflow(portfolio, analytics) -> None:
         st.markdown("#### 1. Configure Hypothetical Transaction")
         c1, c2, c3, c4 = st.columns([1.0, 1.0, 1.0, 1.2])
         with c1:
+            st.session_state.setdefault("dl_ts_action", "BUY")
             action = st.selectbox("Action", ["BUY", "SELL", "INCREASE", "REDUCE", "REBALANCE"], key="dl_ts_action")
         with c2:
             ticker_options = held_tickers if action in {"SELL", "REDUCE"} and held_tickers else ALL_MARKET_TICKERS
-            cur_tkr = st.session_state.get("dl_ts_ticker")
-            idx_tkr = ticker_options.index(cur_tkr) if cur_tkr in ticker_options else 0
-            ticker = st.selectbox("Security", ticker_options, index=idx_tkr, key="dl_ts_ticker", disabled=(action == "REBALANCE"))
+            if st.session_state.get("dl_ts_ticker") not in ticker_options:
+                st.session_state["dl_ts_ticker"] = ticker_options[0]
+            ticker = st.selectbox("Security", ticker_options, key="dl_ts_ticker", disabled=(action == "REBALANCE"))
         with c3:
+            st.session_state.setdefault("dl_ts_mode", "dollars")
             amt_mode = st.selectbox("Unit", ["dollars", "shares"], key="dl_ts_mode", disabled=(action == "REBALANCE"))
         with c4:
-            default_amt = float(st.session_state.get("dl_ts_amount", 50_000.0 if amt_mode == "dollars" else 100.0))
-            default_amt = max(1.0, min(500_000_000.0, default_amt))
+            st.session_state.setdefault("dl_ts_amount", 50_000.0 if amt_mode == "dollars" else 100.0)
+            st.session_state["dl_ts_amount"] = max(1.0, min(500_000_000.0, float(st.session_state["dl_ts_amount"])))
             amt_val = st.number_input(
                 "Dollars ($)" if amt_mode == "dollars" else "Shares",
                 min_value=1.0,
                 max_value=500_000_000.0,
-                value=default_amt,
                 step=1000.0 if amt_mode == "dollars" else 10.0,
                 key="dl_ts_amount",
                 disabled=(action == "REBALANCE"),
@@ -304,11 +305,11 @@ def _render_stress_workflow(portfolio, analytics) -> None:
     with st.container(border=True):
         st.markdown("#### Configure Corporate-to-Portfolio Stress Scenario")
         equity_choices = [t for t in ALL_MARKET_TICKERS if UNIVERSE[t].asset_class == "equity"]
-        cur_t = st.session_state.get("dl_rc_target_tkr", "IREN")
-        idx_t = equity_choices.index(cur_t) if cur_t in equity_choices else 0
         s1, s2, s3 = st.columns(3)
         with s1:
-            target_tkr = st.selectbox("Target Corporate Issuer", equity_choices, index=idx_t, key="dl_rc_target_tkr")
+            if st.session_state.get("dl_rc_target_tkr") not in equity_choices:
+                st.session_state["dl_rc_target_tkr"] = equity_choices[equity_choices.index("IREN") if "IREN" in equity_choices else 0]
+            target_tkr = st.selectbox("Target Corporate Issuer", equity_choices, key="dl_rc_target_tkr")
             scen_label = st.text_input("Scenario Name", value="Margin & Rate Downside Stress", key="dl_rc_label")
         with s2:
             prof = COMPANY_PROFILES.get(target_tkr)
@@ -421,8 +422,10 @@ def _render_stress_workflow(portfolio, analytics) -> None:
     if st.button("Explain Stress Results with AI", key="dl_rc_ai_btn", disabled=btn_disabled):
         st.session_state["ai_in_flight"] = True
         try:
-            with st.spinner("Synthesizing stress drivers and reversal conditions..."):
+            with st.status("Synthesizing stress drivers and reversal conditions...", expanded=True):
                 st.session_state["ai_results"]["stress_analysis"] = generate_stress_analysis(portfolio, stress_scen, stress_res)
+        except Exception as exc:
+            st.error(f"Stress interpretation failed: {exc}")
         finally:
             st.session_state["ai_in_flight"] = False
 
@@ -460,10 +463,12 @@ def _render_critical_review_workflow(portfolio) -> None:
     if st.button("Generate Critical Contradiction Review", type="primary", key="dl_cr_btn", disabled=btn_disabled):
         st.session_state["ai_in_flight"] = True
         try:
-            with st.spinner("Challenging assumptions across CAPM returns, DCF intrinsic gaps, and mandate compliance..."):
+            with st.status("Challenging assumptions across CAPM returns, DCF intrinsic gaps, and mandate compliance...", expanded=True):
                 st.session_state["ai_results"]["critical_review"] = generate_critical_review(
                     portfolio, trade_impact=trade_imp, stress_result=stress_res
                 )
+        except Exception as exc:
+            st.error(f"Critical review failed: {exc}")
         finally:
             st.session_state["ai_in_flight"] = False
 

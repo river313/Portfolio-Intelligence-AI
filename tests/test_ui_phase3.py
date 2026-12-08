@@ -16,6 +16,7 @@ from ai.client import AIResponseEnvelope
 from ai.corporate_analyst import execute_confirmed_scenario_proposal, generate_corporate_research
 from ai.output_validator import ValidationReport
 from ai.portfolio_analyst import answer_portfolio_question
+from ai.report_generator import generate_executive_report
 from ai.workflow_router import detect_analytical_workflow_route, parse_trade_workflow_intent
 from core.corporate_dcf import calculate_fcff_dcf, run_company_proforma, run_dcf_sensitivity
 from core.mandate_engine import get_mandate_presets
@@ -291,6 +292,36 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
         self.assertEqual(corp_out["validation"].status, "REJECTED")
         self.assertTrue(corp_out["corrective_audit"]["attempted"])
         self.assertFalse(corp_out["corrective_audit"]["recovered"])
+
+        # Verify Executive Report recovers via bounded retry on unprinted claim & accepts honest negation ("not fully compliant")
+        rep_calls = [0]
+
+        def _rep_transport(url, headers, body, timeout):
+            rep_calls[0] += 1
+            if rep_calls[0] == 1:
+                payload = {
+                    "beginner_executive_summary": "Portfolio might hit $1,420,000 next year.",
+                    "report_markdown": "1. Overview\n8. Portfolio is not fully compliant.\n11. Limitations\n12. Reversal.",
+                    "investment_action_assessment": "Review concentration.",
+                    "system_readiness_assessment": "REVISE",
+                    "system_readiness_rationale": "Concentration cap breached.",
+                }
+            else:
+                payload = {
+                    "beginner_executive_summary": "Portfolio totals $1,000,000.00 ($650,000.00 equity); portfolio is not fully compliant due to AAPL exceeding the $80,000.00 cap.",
+                    "report_markdown": "1. Overview ($1,000,000.00)\n8. Mandate: Not fully compliant (AAPL 10.00% vs 8.00% / $80,000.00 cap).\n11. Limitations\n12. Reversal.",
+                    "investment_action_assessment": "Review AAPL weight vs 8.00% limit.",
+                    "system_readiness_assessment": "REVISE",
+                    "system_readiness_rationale": "Mandatory issuer limit breached.",
+                }
+            return {"choices": [{"message": {"content": json.dumps(payload)}}]}
+
+        rep_out = generate_executive_report(p, transport_fn=_rep_transport)
+        self.assertEqual(rep_calls[0], 2)
+        self.assertTrue(rep_out["validation"].is_valid, rep_out["validation"].errors)
+        self.assertTrue(rep_out["corrective_audit"]["attempted"])
+        self.assertTrue(rep_out["corrective_audit"]["recovered"])
+        self.assertTrue(any("1,420,000" in e for e in rep_out["corrective_audit"]["initial_errors"]))
 
     def test_mandate_presets_and_historical_series(self) -> None:
         presets = get_mandate_presets()

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from ai.client import AIResponseEnvelope, TransportFn, call_genai_chat, get_rate_limit_status, ingest_manual_protocol_response
+from ai.client import DEFAULT_TIMEOUT_SEC, AIResponseEnvelope, TransportFn, call_genai_chat, get_rate_limit_status, ingest_manual_protocol_response
 from ai.context_builder import build_portfolio_context, compute_portfolio_signature
 from ai.output_validator import ValidationReport, validate_ai_response
 from ai.prompts import ask_portfolio_prompts, portfolio_analysis_prompts
@@ -28,7 +28,7 @@ def is_analysis_stale(analysis_result: Dict[str, Any], active_portfolio: Portfol
     return sig != compute_portfolio_signature(active_portfolio)
 
 
-def _run_with_bounded_correction(
+def run_with_bounded_correction(
     task_type: str,
     sys_p: str,
     usr_p: str,
@@ -37,12 +37,13 @@ def _run_with_bounded_correction(
     manual_raw_response: Optional[str],
     transport_fn: Optional[TransportFn],
     extra_allowlist: Optional[list] = None,
+    timeout_sec: int = DEFAULT_TIMEOUT_SEC,
 ) -> tuple[AIResponseEnvelope, ValidationReport, Dict[str, Any]]:
     """Run generation + strict validation, allowing at most one bounded corrective retry on REJECTED."""
     if manual_raw_response is not None:
         env = ingest_manual_protocol_response(manual_raw_response)
     else:
-        env = call_genai_chat(sys_p, usr_p, model=model, transport_fn=transport_fn)
+        env = call_genai_chat(sys_p, usr_p, model=model, timeout_sec=timeout_sec, transport_fn=transport_fn)
 
     val = validate_ai_response(
         task_type,
@@ -66,11 +67,11 @@ def _run_with_bounded_correction(
             f"{usr_p}\n\n"
             f"VALIDATOR REJECTION FEEDBACK (CORRECTIVE RETRY 1/1):\n"
             f"Your previous JSON output was rejected for these exact reasons: {val.errors}.\n"
-            f"Do NOT calculate or convert units mentally into unprinted dollar figures or percentages "
-            f"(for example quote fee drag in bps rather than multiplying into unprinted dollars). "
+            f"Do NOT calculate or convert percentages/bps into unprinted dollar amounts "
+            f"(for example quote 8.00% limit or 18.48 bps directly rather than converting into $80,000 or $1,848). "
             f"Fix ONLY the rejected claims while preserving the exact JSON schema."
         )
-        retry_env = call_genai_chat(sys_p, fix_usr, model=model, transport_fn=transport_fn)
+        retry_env = call_genai_chat(sys_p, fix_usr, model=model, timeout_sec=timeout_sec, transport_fn=transport_fn)
         retry_val = validate_ai_response(
             task_type,
             retry_env,
@@ -101,7 +102,7 @@ def generate_portfolio_analysis(
     """Generate and validate dual-level portfolio intelligence for the active portfolio."""
     ctx = build_portfolio_context(portfolio, scenario_loss_pct=scenario_loss_pct, turnover_pct=turnover_pct)
     sys_p, usr_p = portfolio_analysis_prompts(ctx)
-    env, val, audit = _run_with_bounded_correction(
+    env, val, audit = run_with_bounded_correction(
         "portfolio_analysis", sys_p, usr_p, ctx, model, manual_raw_response, transport_fn
     )
     return {
@@ -155,7 +156,7 @@ def answer_portfolio_question(
     from ai.context_builder import _extract_numeric_allowlist
     extra_nums = _extract_numeric_allowlist(extra)
     sys_p, usr_p = ask_portfolio_prompts(ctx, question, extra_engine_result=extra or None)
-    env, val, audit = _run_with_bounded_correction(
+    env, val, audit = run_with_bounded_correction(
         "ask_portfolio",
         sys_p,
         usr_p,

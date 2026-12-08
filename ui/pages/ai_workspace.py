@@ -193,6 +193,7 @@ def render() -> None:
     )
 
     # --- Centerpiece: Conversational AI Composer ---
+    st.session_state.setdefault("ws_question_box", "")
     btn_disabled = bool(st.session_state.get("ai_in_flight", False))
     with st.container(border=True):
         st.markdown("#### Your AI investment analyst")
@@ -202,7 +203,6 @@ def render() -> None:
         with st.form("ws_ai_chat_form", clear_on_submit=False):
             prompt_val = st.text_area(
                 "Ask AI",
-                value=st.session_state.get("ws_question_input", ""),
                 placeholder="Ask anything about your portfolio or describe an investment decision to explore...",
                 height=82,
                 label_visibility="collapsed",
@@ -219,13 +219,10 @@ def render() -> None:
         for idx, q_txt in enumerate(QUICK_PROMPTS):
             with sq_cols[idx % 2]:
                 if st.button(q_txt, key=f"ws_sq_{idx}", use_container_width=True, disabled=btn_disabled):
-                    st.session_state["ws_question_input"] = q_txt
                     _route_user_request(q_txt, portfolio)
 
     if ask_submitted and prompt_val.strip():
-        clean_q = prompt_val.strip()
-        st.session_state["ws_question_input"] = clean_q
-        _route_user_request(clean_q, portfolio)
+        _route_user_request(prompt_val.strip(), portfolio)
 
     # --- Quick Action Grid ---
     st.markdown('<div class="pi-section-label">Explore Your Portfolio</div>', unsafe_allow_html=True)
@@ -286,29 +283,63 @@ def render() -> None:
                     unsafe_allow_html=True,
                 )
 
-        progress_slot = st.empty()
         if gen_clicked:
             st.session_state["ai_in_flight"] = True
+            st.session_state["ws_gp_last_error"] = None
             try:
-                def _on_progress(step_list):
-                    with progress_slot.container():
-                        render_progress_status_panel(step_list)
+                with st.status("Running Portfolio Engines & Grounded AI Analysis...", expanded=True) as run_status:
+                    progress_slot = st.empty()
 
-                new_bundle = execute_portfolio_guided_analysis(
-                    portfolio=portfolio,
-                    selected_areas=cfg_res["selected_areas"],
-                    preferences=cfg_res["preferences"],
-                    force_refresh_ai=force_fresh,
-                    progress_callback=_on_progress,
-                )
-                st.session_state["guided_portfolio_bundle"] = new_bundle
-                bundle = new_bundle
+                    def _on_progress(step_list):
+                        with progress_slot.container():
+                            render_progress_status_panel(step_list)
+
+                    new_bundle = execute_portfolio_guided_analysis(
+                        portfolio=portfolio,
+                        selected_areas=cfg_res["selected_areas"],
+                        preferences=cfg_res["preferences"],
+                        force_refresh_ai=force_fresh,
+                        progress_callback=_on_progress,
+                    )
+                    st.session_state["guided_portfolio_bundle"] = new_bundle
+                    bundle = new_bundle
+                    ai_step = new_bundle["execution_steps"][-1]
+                    if ai_step["status"] == "Completed":
+                        run_status.update(label="Portfolio Analysis Completed — Briefing Ready Below", state="complete", expanded=False)
+                    elif ai_step["status"] == "Unavailable":
+                        run_status.update(label="Deterministic Engines Complete — Live AI Unavailable", state="error", expanded=True)
+                    else:
+                        run_status.update(label=f"Analysis Completed with AI Notice ({ai_step['status']})", state="error", expanded=True)
+            except Exception as exc:
+                st.session_state["ws_gp_last_error"] = str(exc)
             finally:
                 st.session_state["ai_in_flight"] = False
 
+        if st.session_state.get("ws_gp_last_error"):
+            st.error(f"Could not complete analysis: {st.session_state['ws_gp_last_error']}")
+            if st.button("Retry Analysis", key="ws_gp_retry_err_btn", type="primary"):
+                st.session_state["ws_gp_last_error"] = None
+                st.rerun()
+
         if bundle:
-            with progress_slot.container():
-                render_progress_status_panel(bundle.get("execution_steps", []))
+            render_progress_status_panel(bundle.get("execution_steps", []))
+            ai_step = (bundle.get("execution_steps") or [{}])[-1]
+            if ai_step.get("status") in ("Failed", "Unavailable"):
+                st.error(f"AI Synthesis status: {ai_step.get('status')} — {ai_step.get('detail', '')}")
+                if st.button("Retry AI Synthesis (Fresh Attempt)", key="ws_gp_retry_ai_btn", type="primary", disabled=bool(st.session_state.get("ai_in_flight", False))):
+                    st.session_state["ai_in_flight"] = True
+                    try:
+                        with st.status("Retrying Portfolio Analyst...", expanded=True):
+                            bundle = execute_portfolio_guided_analysis(
+                                portfolio=portfolio,
+                                selected_areas=cfg_res["selected_areas"],
+                                preferences=cfg_res["preferences"],
+                                force_refresh_ai=True,
+                            )
+                            st.session_state["guided_portfolio_bundle"] = bundle
+                    finally:
+                        st.session_state["ai_in_flight"] = False
+                    st.rerun()
             st.divider()
             render_portfolio_briefing(bundle)
 

@@ -196,11 +196,15 @@ def build_portfolio_context(
             "reserve_eligible_pct": analytics["reserve_eligible_pct"],
             "liquid_within_window_pct": analytics["liquid_within_window_pct"],
             "max_direct_issuer_pct": analytics["max_direct_issuer_pct"],
+            "max_single_issuer_dollar_cap": round(analytics["total_value"] * portfolio.constraints.max_single_issuer_pct / 100.0, 2),
             "max_sector_pct": analytics["max_sector_pct"],
             "pooled_fund_lookthrough_available": analytics["pooled_fund_lookthrough_available"],
         },
         "positions": analytics["positions"],
         "asset_class_allocation_pct": analytics["asset_class_allocation_pct"],
+        "asset_class_allocation_usd": {
+            k: round(analytics["total_value"] * v / 100.0, 2) for k, v in analytics["asset_class_allocation_pct"].items()
+        },
         "sector_allocation_pct": analytics["sector_allocation_pct"],
         "direct_issuer_exposure_pct": analytics["direct_issuer_exposure_pct"],
         "risk_contributions_pct": analytics["risk_contributions_pct"],

@@ -57,38 +57,59 @@ def render() -> None:
     )
 
     btn_disabled = bool(st.session_state.get("ai_in_flight", False))
-    if st.button("Generate Executive Portfolio Report", type="primary", key="rep_gen_btn", disabled=btn_disabled):
+    r_c1, r_c2 = st.columns([1.5, 2.5])
+    with r_c1:
+        gen_rep_clicked = st.button("Generate Executive Portfolio Report", type="primary", key="rep_gen_btn", use_container_width=True, disabled=btn_disabled)
+    with r_c2:
+        st.caption(
+            "Generates cleanly from your active portfolio alone; optional trade, stress, and 10-K modules are attached when run and disclosed honestly otherwise."
+        )
+
+    if gen_rep_clicked:
         steps = [
             {"label": "Verify Portfolio, Trade & Stress Evidence Bundle", "status": "Completed", "detail": f"{portfolio.portfolio_id} ({portfolio.as_of_date})"},
             {"label": "AI 12-Section Executive Report Generation", "status": "Running", "detail": ""},
         ]
-        prog = st.empty()
-        with prog.container():
-            render_progress_status_panel(steps)
-
         st.session_state["ai_in_flight"] = True
+        st.session_state["rep_last_error"] = None
         try:
-            res = generate_executive_report(
-                portfolio=portfolio,
-                trade_impact=trade_imp,
-                stress_result=stress_res,
-                corporate_research_summary=corp_summary,
-            )
-            st.session_state["ai_results"]["executive_report"] = res
-            if res["envelope"].response_mode == "UNAVAILABLE":
-                steps[1]["status"] = "Unavailable"
-                steps[1]["detail"] = res["envelope"].error_message or "API unavailable"
-            elif res["validation"].is_valid:
-                steps[1]["status"] = "Completed"
-                steps[1]["detail"] = f"{res['envelope'].response_mode} | VALID"
-            else:
-                steps[1]["status"] = "Failed"
-                steps[1]["detail"] = "; ".join(res["validation"].errors)
-            st.session_state["rep_steps"] = steps
+            with st.status("Generating 12-Section Executive Portfolio Report (bounded 90s timeout + validation)...", expanded=True) as rep_status:
+                prog = st.empty()
+                with prog.container():
+                    render_progress_status_panel(steps)
+
+                res = generate_executive_report(
+                    portfolio=portfolio,
+                    trade_impact=trade_imp,
+                    stress_result=stress_res,
+                    corporate_research_summary=corp_summary,
+                )
+                st.session_state["ai_results"]["executive_report"] = res
+                if res["envelope"].response_mode == "UNAVAILABLE":
+                    steps[1]["status"] = "Unavailable"
+                    steps[1]["detail"] = res["envelope"].error_message or "API unavailable"
+                    rep_status.update(label="Executive Report Generation Failed (API Unavailable)", state="error", expanded=True)
+                elif res["validation"].is_valid:
+                    steps[1]["status"] = "Completed"
+                    steps[1]["detail"] = f"{res['envelope'].response_mode} | VALID ({res['envelope'].latency_sec or 0:.1f}s)"
+                    rep_status.update(label="Executive Portfolio Report Generated & Validated", state="complete", expanded=False)
+                else:
+                    steps[1]["status"] = "Failed"
+                    steps[1]["detail"] = "; ".join(res["validation"].errors)
+                    rep_status.update(label="Executive Report Rejected by Grounding Validator", state="error", expanded=True)
+
+                with prog.container():
+                    render_progress_status_panel(steps)
+                st.session_state["rep_steps"] = steps
+        except Exception as exc:
+            st.session_state["rep_last_error"] = str(exc)
         finally:
             st.session_state["ai_in_flight"] = False
 
-    if st.session_state.get("rep_steps"):
+    if st.session_state.get("rep_last_error"):
+        st.error(f"Report generation error: {st.session_state['rep_last_error']}")
+
+    if st.session_state.get("rep_steps") and not gen_rep_clicked:
         render_progress_status_panel(st.session_state["rep_steps"])
 
     rep = st.session_state["ai_results"].get("executive_report")
@@ -100,6 +121,16 @@ def render() -> None:
         return
 
     render_ai_status_header(rep, is_stale=get_slot_staleness("executive_report"))
+    audit = rep.get("corrective_audit") or {}
+    if audit.get("attempted"):
+        st.caption(f"Bounded corrective validation retry (1/1): initial={audit.get('initial_errors')} -> final={audit.get('final_status')}.")
+
+    if not rep["validation"].is_valid:
+        if st.button("Retry Executive Report Generation", key="rep_retry_btn", type="primary", disabled=bool(st.session_state.get("ai_in_flight", False))):
+            st.session_state["ai_results"].pop("executive_report", None)
+            st.session_state.pop("rep_steps", None)
+            st.rerun()
+
     parsed = rep["envelope"].parsed_json if rep.get("envelope") else None
     if not parsed:
         render_manual_protocol_fallback(rep, "reports_exec")

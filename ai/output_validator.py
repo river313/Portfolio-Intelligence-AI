@@ -321,9 +321,14 @@ def validate_ai_response(
                 "meets all mandatory",
                 "all mandatory rules pass",
             ]
+            neg_prefixes = ("not ", "never ", "cannot ", "can't ", "isn't ", "isnt ", "aren't ", "no longer ", "less than ", "neither ")
             for ph in forbidden_pass_phrases:
-                if ph in lowered:
+                for m in re.finditer(re.escape(ph), lowered):
+                    prefix = lowered[max(0, m.start() - 28) : m.start()]
+                    if any(neg in prefix for neg in neg_prefixes):
+                        continue
                     errors.append(f"Contradiction with mandatory mandate failure: AI claimed '{ph}'.")
+                    break
         unavail = mandate.get("unavailable_checks") or []
         if any("Look-Through" in u for u in unavail):
             for bad_lt in ("look-through exposure is zero", "look-through compliant", "zero underlying exposure"):

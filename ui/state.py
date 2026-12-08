@@ -102,11 +102,12 @@ def set_active_portfolio(new_portfolio: Portfolio, preserve_ai: bool = False) ->
 def reset_new_ai_session() -> None:
     """Navigate to AI Workspace and reset active composer/guided draft cleanly."""
     st.session_state["nav_section"] = "AI Workspace"
-    st.session_state["ws_question_input"] = ""
+    st.session_state["ws_question_box"] = ""
     st.session_state["pending_workflow_intent"] = None
     st.session_state["routed_trade_simulation"] = None
     st.session_state["guided_portfolio_active"] = False
     st.session_state["guided_scroll_to_results"] = False
+    st.session_state["ai_in_flight"] = False
 
 
 def get_active_signature() -> str:

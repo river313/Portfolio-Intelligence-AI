@@ -1,22 +1,22 @@
 """
-ai/report_generator.py — Personalized 14-Section Executive Portfolio Report Generator
+ai/report_generator.py — Personalized 12-Section Executive Portfolio Report Generator
 
 Combines active portfolio analytics, corporate valuation evidence, optional trade impact,
 optional stress-test results, mandate compliance, and dual decision assessments into
-a structured report exportable as Markdown. Never fabricates unrun analyses.
+a structured report exportable as Markdown and PDF. Never fabricates unrun analyses.
 """
 
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from ai.client import TransportFn, call_genai_chat, ingest_manual_protocol_response
+from ai.client import TransportFn
 from ai.context_builder import (
     _extract_numeric_allowlist,
     build_portfolio_context,
     build_trade_context,
 )
-from ai.output_validator import validate_ai_response
+from ai.portfolio_analyst import run_with_bounded_correction
 from ai.prompts import executive_report_prompts
 from core.models import Portfolio
 from core.trade_simulator import TradeImpact
@@ -31,7 +31,7 @@ def generate_executive_report(
     manual_raw_response: Optional[str] = None,
     transport_fn: Optional[TransportFn] = None,
 ) -> Dict[str, Any]:
-    """Build verified session bundle, generate 14-section AI report, and validate all claims."""
+    """Build verified session bundle, generate 12-section AI report, and validate all claims."""
     scen_loss = (
         stress_result.get("portfolio_pct_impact")
         if stress_result and stress_result.get("corporate_validation_passed")
@@ -54,17 +54,17 @@ def generate_executive_report(
     bundle_ctx["numeric_allowlist"] = sorted(set(round(x, 4) for x in _extract_numeric_allowlist(bundle_ctx)))
 
     sys_p, usr_p = executive_report_prompts(bundle_ctx)
-    if manual_raw_response is not None:
-        env = ingest_manual_protocol_response(manual_raw_response)
-    else:
-        env = call_genai_chat(sys_p, usr_p, model=model, transport_fn=transport_fn)
-
-    val = validate_ai_response(
+    env, val, audit = run_with_bounded_correction(
         "executive_report",
-        env,
+        sys_p,
+        usr_p,
         bundle_ctx,
-        active_portfolio_signature=port_ctx["portfolio_signature"],
+        model,
+        manual_raw_response,
+        transport_fn,
+        timeout_sec=90,
     )
+
     return {
         "task_type": "executive_report",
         "portfolio_signature": port_ctx["portfolio_signature"],
@@ -72,4 +72,5 @@ def generate_executive_report(
         "validation": val,
         "context": bundle_ctx,
         "manual_prompt_bundle": env.manual_prompt_bundle,
+        "corrective_audit": audit,
     }
