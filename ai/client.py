@@ -27,9 +27,9 @@ import requests
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BASE_URL = "https://genai.rcac.purdue.edu/api"
 DEFAULT_MODEL = "gpt-oss:120b"
-DEFAULT_TIMEOUT_SEC = 45
+DEFAULT_TIMEOUT_SEC = 60
 RATE_LIMIT_MAX_PER_MIN = 20
-MAX_BOUNDED_RETRIES = 2
+MAX_BOUNDED_RETRIES = 1
 _REQUEST_TIMESTAMPS: Deque[float] = deque()
 
 TransportFn = Callable[[str, Dict[str, str], Dict[str, Any], int], Dict[str, Any]]

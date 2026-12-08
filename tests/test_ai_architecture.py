@@ -148,7 +148,7 @@ class TestPhase2CAIAndSafeguards(unittest.TestCase):
                 }
             ],
             "opportunities_and_uncertainties": ["Broadening customer base across hyperscalers and AI developers."],
-            "capex_liquidity_and_competition": "Requires substantial CapEx with $5,895.59M cash balance.",
+            "capex_liquidity_and_competition": "Requires $2.998\u202fbillion CapEx with $5.896 billion cash balance.",
             "valuation_assumption_challenges": ["CapEx overrun or lower margins compress DCF value per share ($8.26 base vs $14.48 market)."],
             "proposed_scenarios": [
                 {
@@ -281,6 +281,18 @@ class TestPhase2CAIAndSafeguards(unittest.TestCase):
         }
         r_out = generate_stress_analysis(self.portfolio, refused_scen, refused_res, transport_fn=_mock_transport(invented_risk))
         self.assertFalse(r_out["validation"].is_valid)
+
+        # Valid stress refusal explanation citing exact engine corporate_error figures ($288.90M < $500.00M) passes cleanly
+        valid_refusal = {
+            "risk_drivers_summary": "IREN is 5.00% weight contributing 32.42% of risk.",
+            "corporate_to_portfolio_transmission": f"Corporate model refused ({refused_res['corporate_error']}); stress status is UNAVAILABLE.",
+            "interest_rate_sensitivity": "Rate sensitivity not computed because corporate validation failed.",
+            "binding_mandate_constraints": ["O3_SCENARIO_LOSS is UNAVAILABLE"],
+            "reversal_conditions": ["Preserve Cash >= $500.00M floor"],
+            "beginner_takeaway": "Because IREN breaks its $500.00M cash rule, stress loss cannot be calculated.",
+        }
+        r_valid_ref = generate_stress_analysis(self.portfolio, refused_scen, refused_res, transport_fn=_mock_transport(valid_refusal))
+        self.assertTrue(r_valid_ref["validation"].is_valid, r_valid_ref["validation"].errors)
 
         # Ask Your Portfolio Q&A + Executive Report + Missing API key graceful behavior
         # Validator MUST reject stale/off-by-10c AAPL DCF figure ($181.36) when current engine outputs $181.26

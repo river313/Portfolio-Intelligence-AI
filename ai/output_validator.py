@@ -138,6 +138,11 @@ def _matches_allowlist(val: float, unit: str, allowlist: List[float]) -> bool:
             if abs(val * 1e9 - ref) <= max(10_000_000.0, 0.001 * abs(ref)):
                 return True
         return False
+    if u == "K":
+        for ref in allowlist:
+            if abs(val * 1000.0 - ref) <= max(1.0, 0.001 * abs(ref)):
+                return True
+        return False
     if u == "%":
         for ref in allowlist:
             if abs(val - ref) <= max(0.055, 0.0005 * abs(ref)):
@@ -161,19 +166,28 @@ def _extract_claimed_financial_numbers(text: str) -> List[Tuple[str, float, str]
     cleaned = re.sub(r"\b20\d{2}-\d{2}-\d{2}\b", " ", text)
     cleaned = re.sub(r"FIN\s*439(?:00)?", " ", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"Item\s+(?:1A|7)", " ", cleaned, flags=re.IGNORECASE)
-    for m in re.finditer(r"([-+]?\$\s*[\d,]+(?:\.\d+)?)(?:\s*([MBKmbk])\b)?", cleaned):
+    for m in re.finditer(r"([-+]?\$\s*[\d,]+(?:\.\d+)?)(?:\s*(?:(billion|million|thousand)\b|([MBKmbk])\b))?", cleaned, flags=re.IGNORECASE):
         raw_num = m.group(1).replace("$", "").replace(",", "").replace(" ", "")
-        unit = (m.group(2) or "").upper()
+        word_u = (m.group(2) or "").lower()
+        short_u = (m.group(3) or "").upper()
+        if word_u == "billion":
+            unit = "B"
+        elif word_u == "million":
+            unit = "M"
+        elif word_u == "thousand":
+            unit = "K"
+        else:
+            unit = short_u
         try:
             num = float(raw_num)
-            found.append((m.group(0).strip(), abs(num), unit))
+            found.append((m.group(0).strip().rstrip(",."), abs(num), unit))
         except ValueError:
             continue
     for m in re.finditer(r"([-+]?[\d,]+(?:\.\d+)?)\s*%", cleaned):
         raw_num = m.group(1).replace(",", "")
         try:
             num = float(raw_num)
-            found.append((m.group(0).strip(), num, "%"))
+            found.append((m.group(0).strip().rstrip(",."), num, "%"))
         except ValueError:
             continue
     return found

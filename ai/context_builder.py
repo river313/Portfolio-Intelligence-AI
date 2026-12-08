@@ -111,7 +111,10 @@ def load_corporate_disclosure_snapshot(ticker: str) -> Optional[Dict[str, Any]]:
     }
 
 
-def _extract_numeric_allowlist(obj: Any, sink: Optional[List[float]] = None) -> List[float]:
+_ENGINE_STRING_KEYS = {"corporate_error", "refusal_reason", "detail", "methodology_note", "actual", "limit"}
+
+
+def _extract_numeric_allowlist(obj: Any, sink: Optional[List[float]] = None, key_name: str = "") -> List[float]:
     """Collect all deterministic numbers present inside engine outputs for consistency verification."""
     if sink is None:
         sink = []
@@ -120,18 +123,32 @@ def _extract_numeric_allowlist(obj: Any, sink: Optional[List[float]] = None) -> 
     if isinstance(obj, (int, float)):
         val = float(obj)
         sink.append(val)
-        # Also include percentage equivalents (e.g. 0.10 <-> 10.0) & abs magnitude
         sink.append(abs(val))
         if -5.0 < val < 5.0:
             sink.append(val * 100.0)
             sink.append(abs(val * 100.0))
         return sink
+    if isinstance(obj, str) and key_name in _ENGINE_STRING_KEYS:
+        for m in re.finditer(r"([-+]?\$?\s*[\d,]+(?:\.\d+)?)\s*([MBKmbk%])?", obj):
+            raw_num = m.group(1).replace("$", "").replace(",", "").replace(" ", "")
+            u = (m.group(2) or "").upper()
+            try:
+                num = float(raw_num)
+                sink.append(abs(num))
+                if u == "M":
+                    sink.append(abs(num))
+                    sink.append(abs(num) * 1e6)
+            except ValueError:
+                continue
+        return sink
     if isinstance(obj, dict):
-        for v in obj.values():
-            _extract_numeric_allowlist(v, sink)
+        for k, v in obj.items():
+            if k in ("_raw_disclosures_for_validator", "item_1a_excerpt_sanitized", "item_7_excerpt_sanitized"):
+                continue
+            _extract_numeric_allowlist(v, sink, key_name=str(k))
     elif isinstance(obj, (list, tuple)):
         for v in obj:
-            _extract_numeric_allowlist(v, sink)
+            _extract_numeric_allowlist(v, sink, key_name=key_name)
     return sink
 
 
@@ -329,6 +346,7 @@ def build_stress_context(
         "portfolio_signature": compute_portfolio_signature(portfolio),
         "scenario_definition": asdict(scenario),
         "target_base_assumptions": COMPANY_PROFILES[t_up]["base_assumptions"] if t_up in COMPANY_PROFILES else None,
+        "constraints": asdict(portfolio.constraints),
         "risk_contributions_pct": analytics["risk_contributions_pct"],
         "weights_pct": {k: round(v * 100.0, 2) for k, v in analytics["weights"].items()},
         "stress_result": stress_result,

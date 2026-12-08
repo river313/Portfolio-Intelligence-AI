@@ -113,8 +113,10 @@ def evaluate_mandate(
     # 6. Direct Single Corporate Issuer Concentration (individual stocks)
     max_iss = analytics["max_direct_issuer_pct"]
     iss_ok = max_iss <= (c.max_single_issuer_pct + 1e-4)
+    total_val = analytics.get("total_value", portfolio.total_value)
+    max_iss_dollars = (c.max_single_issuer_pct / 100.0) * total_val
     issuer_breaches = [
-        f"{p['issuer']} [{p['ticker']}] ({p['weight_pct']:.2f}% > {c.max_single_issuer_pct:.2f}%)"
+        f"{p['issuer']} [{p['ticker']}] ({p['weight_pct']:.2f}% > {c.max_single_issuer_pct:.2f}%, excess ${max(0.0, p['market_value'] - max_iss_dollars):,.2f})"
         for p in analytics.get("positions", [])
         if not p.get("exempt_from_issuer_limit", False)
         and analytics["direct_issuer_exposure_pct"].get(p["issuer"], 0.0) > (c.max_single_issuer_pct + 1e-4)
