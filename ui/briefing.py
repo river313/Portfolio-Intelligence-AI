@@ -64,16 +64,20 @@ def _derive_strengths_and_weaknesses(analytics: dict, mandate: dict, valuations:
     if (fwd.get("forward_sharpe_ratio") or 0.0) > 0:
         strengths.append(f"Positive modeled net expected return of {fmt_pct(fwd['net_expected_return_pct'])} (Sharpe {fmt_ratio(fwd['forward_sharpe_ratio'])}).")
     for r in mandate.get("rules", []):
+        act_v = r.get("actual") if r.get("actual") is not None else "Unavailable"
+        lim_v = r.get("limit") if r.get("limit") is not None else "N/A"
         if r.get("status") == "PASS" and r.get("category") == "MANDATORY":
-            strengths.append(f"{r.get('name')}: {r.get('observed')} (meets {r.get('threshold')}).")
+            strengths.append(f"{r.get('name')}: {act_v} (meets {lim_v}).")
             if len(strengths) >= 4:
                 break
 
     for r in mandate.get("rules", []):
+        act_v = r.get("actual") if r.get("actual") is not None else "Unavailable"
+        lim_v = r.get("limit") if r.get("limit") is not None else "N/A"
         if r.get("status") == "FAIL":
-            weaknesses.append(f"{r.get('name')} breach: {r.get('observed')} vs. {r.get('threshold')} ({r.get('detail')}).")
+            weaknesses.append(f"{r.get('name')} breach: {act_v} vs. {lim_v} ({r.get('detail')}).")
         elif r.get("status") == "UNAVAILABLE":
-            weaknesses.append(f"Unavailable evidence: {r.get('name')} — {r.get('detail')}")
+            weaknesses.append(f"Unavailable evidence: {r.get('name')} ({act_v}) — {r.get('detail')}")
 
     rc = analytics.get("risk_contributions_pct", {})
     weights = analytics.get("weights", {})
@@ -95,30 +99,44 @@ def _derive_strengths_and_weaknesses(analytics: dict, mandate: dict, valuations:
 
 
 def _build_prioritized_considerations(analytics: dict, mandate: dict, valuations: dict) -> List[Dict[str, Any]]:
-    """Construct actionable, evidence-anchored follow-up items with pre-filled navigation targets."""
+    """
+    Construct conditional, governance-compliant action considerations anchored strictly in
+    engine outputs without recommending unapproved mandate relaxation or unsimulated trades.
+    """
     items: List[Dict[str, Any]] = []
     weights = analytics.get("weights", {})
+    issuer_to_ticker = {
+        p.get("issuer"): p.get("ticker")
+        for p in analytics.get("positions", [])
+        if not p.get("exempt_from_issuer_limit", False)
+    }
 
     # 1. Single-issuer concentration breaches (e.g., AAPL > 8%)
-    for tk, exp_pct in sorted(analytics.get("direct_issuer_exposure_pct", {}).items(), key=lambda x: x[1], reverse=True):
-        m6 = next((r for r in mandate.get("rules", []) if r.get("rule_id") == "M6_DIRECT_ISSUER_CAP"), None)
-        if m6 and m6.get("status") == "FAIL" and exp_pct > 0:
-            items.append(
-                {
-                    "title": f"Single-Issuer Concentration Breach ({tk})",
-                    "finding": f"Direct {tk} exposure exceeds single-issuer limit.",
-                    "evidence": f"Current direct {tk} weight is {exp_pct:.2f}% vs. limit {m6.get('threshold')}.",
-                    "consideration": f"Simulate trimming {tk} below the issuer ceiling in Decision Lab.",
-                    "tradeoff": "Reduces single-stock exposure and brings M6 compliant, but incurs transaction costs and may lower modeled return.",
-                    "reversal": "Increase Max Direct Single Issuer threshold in My Portfolio -> Advanced Settings if intentional.",
-                    "action_label": f"Simulate Trimming {tk}",
-                    "nav_target": "Decision Lab",
-                    "workflow": "Simulate a trade",
-                    "pre_ticker": tk,
-                    "pre_action": "REDUCE",
-                }
-            )
-            break
+    m6 = next((r for r in mandate.get("rules", []) if r.get("rule_id") == "M6_DIRECT_ISSUER_CAP"), None)
+    if m6 and m6.get("status") == "FAIL":
+        for iss_name, exp_pct in sorted(analytics.get("direct_issuer_exposure_pct", {}).items(), key=lambda x: x[1], reverse=True):
+            tk = issuer_to_ticker.get(iss_name, iss_name)
+            if exp_pct > 0:
+                items.append(
+                    {
+                        "title": f"Single-Issuer Concentration Breach ({tk})",
+                        "finding": f"Direct {tk} position exceeds the active direct single-issuer limit (subject to human committee review).",
+                        "evidence": f"Actual direct {iss_name} ({tk}) exposure is {m6.get('actual')} vs. required threshold {m6.get('limit')}.",
+                        "consideration": (
+                            f"Run a hypothetical trim simulation for {tk} in Decision Lab to verify whether a sized reduction restores "
+                            f"compliance after accounting for transaction costs and the resulting change in total portfolio value "
+                            f"(do not assume raw dollar excess equals the required trade size)."
+                        ),
+                        "tradeoff": "Trimming single-stock equity incurs transaction friction, alters cash/reserve weights, and may reduce modeled forward CAPM return.",
+                        "reversal": "Simulate compliant post-trade weights in Decision Lab before acting; any change to the mandate ceiling itself requires separate explicit committee authorization.",
+                        "action_label": f"Simulate Trimming {tk}",
+                        "nav_target": "Decision Lab",
+                        "workflow": "Simulate a trade",
+                        "pre_ticker": tk,
+                        "pre_action": "REDUCE",
+                    }
+                )
+                break
 
     # 2. Disproportionate risk contributors (e.g., IREN 5% weight -> 32.42% risk)
     rc = analytics.get("risk_contributions_pct", {})
@@ -128,11 +146,11 @@ def _build_prioritized_considerations(analytics: dict, mandate: dict, valuations
             items.append(
                 {
                     "title": f"High Risk Concentration in {tk}",
-                    "finding": f"{tk} drives disproportionate variance relative to position size.",
-                    "evidence": f"Capital weight {w_pct:.2f}% generates {r_pct:.2f}% of total modeled variance.",
-                    "consideration": f"Run a corporate-to-portfolio stress test on {tk} or inspect 10-K drivers.",
-                    "tradeoff": "Sizing down high-beta equity lowers volatility & 95% VaR but forfeits modeled CAPM upside.",
-                    "reversal": "Sustained contraction in return volatility or stronger contracted cash-flow visibility.",
+                    "finding": f"{tk} drives disproportionate variance relative to its portfolio capital share.",
+                    "evidence": f"Capital weight of {w_pct:.2f}% accounts for {r_pct:.2f}% of modeled portfolio variance.",
+                    "consideration": f"Conditionally evaluate corporate-to-portfolio stress sensitivity on {tk} or simulate risk-reducing allocation shifts in Decision Lab.",
+                    "tradeoff": "Sizing down high-beta equity lowers volatility and 95% VaR but forfeits modeled forward CAPM expected return.",
+                    "reversal": "Sustained reduction in realized volatility or verified improvement in contracted operating cash-flow stability.",
                     "action_label": f"Stress-Test {tk}",
                     "nav_target": "Decision Lab",
                     "workflow": "Stress-test my portfolio",
@@ -141,18 +159,18 @@ def _build_prioritized_considerations(analytics: dict, mandate: dict, valuations
             )
             break
 
-    # 3. DCF valuation gap check
+    # 3. DCF valuation gap check (clearly distinguished from CAPM expected return)
     for tk, vdata in valuations.items():
         vr = vdata.get("valuation")
         if vr and vr.dcf_supported:
             items.append(
                 {
-                    "title": f"Intrinsic Valuation Check ({tk})",
-                    "finding": f"DCF intrinsic value differs from current market price ({vr.dcf_upside_downside_pct:+.2f}%).",
-                    "evidence": f"Base FCFF ${vr.fcff_base_per_share:.2f} vs. price ${vr.market_price:.2f}.",
-                    "consideration": f"Review {tk} sensitivity sliders and SEC 10-K risks in Investment Research.",
-                    "tradeoff": "DCF value is sensitive to WACC and terminal cash-flow assumptions (long-duration horizon).",
-                    "reversal": "Higher realized operating margins, lower CapEx intensity, or lower discount rate.",
+                    "title": f"Intrinsic DCF Valuation Gap ({tk})",
+                    "finding": f"Multi-year FCFF intrinsic value differs from current as-of market price ({vr.dcf_upside_downside_pct:+.2f}% valuation gap; distinct from 1-year CAPM expected return).",
+                    "evidence": f"Base FCFF intrinsic value ${vr.fcff_base_per_share:.2f} vs. as-of market price ${vr.market_price:.2f}.",
+                    "consideration": f"Inspect WACC, margin, CapEx sensitivity, and SEC 10-K risks in Investment Research before considering position changes.",
+                    "tradeoff": "DCF estimates are sensitive to discount-rate and terminal cash-flow assumptions rather than short-horizon return timing.",
+                    "reversal": "Material shifts in realized gross margins, capital intensity, or benchmark discount rates.",
                     "action_label": f"Research {tk}",
                     "nav_target": "Investment Research",
                     "pre_ticker": tk,
@@ -160,15 +178,18 @@ def _build_prioritized_considerations(analytics: dict, mandate: dict, valuations
             )
             break
 
-    # 4. Critical Review & Executive Report shortcut
+    # 4. Critical Review, Look-Through Governance & Committee Briefing
     items.append(
         {
-            "title": "Independent Thesis Stress & Committee Briefing",
-            "finding": "Cross-check bullish CAPM return estimates against downside risks and unavailable ETF look-through.",
-            "evidence": f"Modeled net return {analytics['modeled_forward']['net_expected_return_pct']:.2f}% vs. 95% VaR {analytics['parametric_downside_risk']['one_year_95_var_pct']:.2f}%.",
-            "consideration": "Run Critical Risk Review in Decision Lab or compile downloadable Executive Report.",
-            "tradeoff": "Requires explicit human judgment on unmodeled ETF issuer overlap (M7 UNAVAILABLE).",
-            "reversal": "Supply underlying constituent weights for pooled ETFs (SPY/QQQ/ACWI/LQD).",
+            "title": "Pooled ETF Look-Through Limitation & Critical Review",
+            "finding": "Cross-check modeled CAPM expectations against downside stress and unavailable underlying ETF issuer coverage.",
+            "evidence": f"Modeled net return {analytics['modeled_forward']['net_expected_return_pct']:.2f}% vs. 1-Yr 95% VaR {analytics['parametric_downside_risk']['one_year_95_var_pct']:.2f}% ({mandate.get('overall_verdict')}).",
+            "consideration": (
+                "Run Critical Risk Review in Decision Lab for human governance sign-off. Switching between pooled ETFs (SPY, QQQ, ACWI, LQD) "
+                "does NOT automatically resolve missing constituent look-through coverage."
+            ),
+            "tradeoff": "Committee sign-off must explicitly recognize unmeasured indirect issuer overlap where look-through constituent holdings are unavailable.",
+            "reversal": "Supply verified underlying fund constituent weight tables for held pooled ETFs.",
             "action_label": "Run Critical Review",
             "nav_target": "Decision Lab",
             "workflow": "Review investment risks and contradictions",
@@ -286,12 +307,17 @@ def render_portfolio_briefing(bundle: Dict[str, Any]) -> None:
 
     # --- SECTION 5: INVESTMENT RESTRICTION ASSESSMENT (ALWAYS SHOWN) ---
     st.subheader("5. Investment Restriction Assessment")
+    cat_map = {
+        "MANDATORY": "Mandatory Restriction",
+        "OBJECTIVE_PREFERENCE": "Objective / Alert",
+        "LOOKTHROUGH_AUDIT": "Look-Through Audit",
+    }
     rule_rows = [
         {
             "Restriction": r.get("name"),
-            "Type": "Mandatory" if r.get("category") == "MANDATORY" else "Objective",
-            "Actual Value": r.get("observed"),
-            "Required Threshold": r.get("threshold"),
+            "Category": cat_map.get(str(r.get("category", "")), str(r.get("category", ""))),
+            "Actual Value": r.get("actual") if r.get("actual") is not None else "Unavailable",
+            "Required Threshold": r.get("limit") if r.get("limit") is not None else "N/A",
             "Status": r.get("status"),
             "Explanation": r.get("detail"),
         }
@@ -299,7 +325,7 @@ def render_portfolio_briefing(bundle: Dict[str, Any]) -> None:
     ]
     st.dataframe(pd.DataFrame(rule_rows), use_container_width=True, hide_index=True)
     st.caption(
-        "Mandatory policy safeguard: UNAVAILABLE checks (such as pooled ETF underlying issuer look-through) are explicitly surfaced and never treated as PASSED."
+        "Mandatory policy safeguard: UNAVAILABLE checks (such as pooled ETF underlying issuer look-through) are distinguished from NOT APPLICABLE rules and never treated as PASSED."
     )
 
     # --- SECTION 6: CORPORATE VALUATION ---

@@ -1,16 +1,22 @@
 """
-ui/pages/reports.py — Executive Portfolio Briefing Document & Markdown/PDF Export
+ui/pages/reports.py — Executive Portfolio Committee Briefing & Consistent MD/PDF Export
 """
 
 from __future__ import annotations
 
 import json
+import pandas as pd
 import streamlit as st
 
 from ai.report_generator import generate_executive_report
 from core.mandate_engine import evaluate_mandate
-from core.portfolio_engine import analyze_portfolio
+from core.portfolio_engine import analyze_portfolio, compute_portfolio_historical_series
 from ui.analysis_flows import render_progress_status_panel
+from ui.charts import (
+    chart_historical_performance,
+    chart_portfolio_allocation,
+    chart_weight_vs_risk_contribution,
+)
 from ui.components import (
     render_ai_status_header,
     render_empty_state,
@@ -19,7 +25,15 @@ from ui.components import (
     render_manual_protocol_fallback,
     render_safe_md,
 )
-from ui.formatting import build_executive_report_pdf, fmt_currency, fmt_pct
+from ui.formatting import (
+    build_executive_report_pdf,
+    build_full_markdown_export,
+    fmt_bps,
+    fmt_currency,
+    fmt_pct,
+    fmt_ratio,
+    normalize_report_headings_md,
+)
 from ui.state import get_slot_staleness
 
 
@@ -40,19 +54,21 @@ def render() -> None:
     render_eyebrow_header(
         "Committee Documentation",
         "Reports",
-        "Assemble an institutional 12-section Executive Portfolio Report grounded strictly in verified session outputs.",
+        "Assemble an institutional 12-section Executive Portfolio Briefing with matching on-screen, Markdown, and PDF outputs.",
         badges=[
             (f"Data Cutoff: {portfolio.as_of_date}", "info"),
             (mandate["overall_verdict"], "pass" if mandate["mandatory_compliant"] else "fail"),
         ],
     )
 
+    fwd = analytics["modeled_forward"]
+    pdr = analytics["parametric_downside_risk"]
     render_kpi_row(
         [
-            {"label": "Active Portfolio", "value": portfolio.name, "sub": fmt_currency(portfolio.total_value, 0), "tone": "info"},
-            {"label": "Trade Simulation", "value": f"{trade_imp.action} {trade_imp.ticker}" if trade_imp else "NONE", "sub": "Attached from Decision Lab" if trade_imp else "Optional", "tone": "pass" if trade_imp else "muted"},
-            {"label": "Stress Test", "value": stress_res.get("portfolio_scenario_status", "COMPUTED") if stress_res else "NONE", "sub": fmt_pct(stress_res.get("portfolio_pct_impact"), signed=True) if (stress_res and stress_res.get("portfolio_pct_impact") is not None) else "Optional", "tone": "pass" if stress_res else "muted"},
-            {"label": "10-K AI Research", "value": corp_res.get("ticker", "ATTACHED") if corp_summary else "NONE", "sub": "Attached automatically when run", "tone": "pass" if corp_summary else "muted"},
+            {"label": "Total Portfolio Value", "value": fmt_currency(analytics["total_value"], 0), "sub": f"Cash: {fmt_pct(analytics['cash_weight_pct'])}", "tone": "info"},
+            {"label": "Expected Annual Net Return", "value": fmt_pct(fwd["net_expected_return_pct"]), "sub": f"Annual Gain: {fmt_currency(fwd['expected_annual_dollar_gain'], 0, signed=True)}", "tone": "pass" if fwd["net_expected_return_pct"] >= (portfolio.constraints.target_net_return_pct or 0.0) else "warn"},
+            {"label": "Volatility & Sharpe", "value": fmt_pct(fwd["annualized_volatility_pct"]), "sub": f"Sharpe {fmt_ratio(fwd['forward_sharpe_ratio'])} | 95% VaR {fmt_pct(pdr['one_year_95_var_pct'])}", "tone": "muted"},
+            {"label": "Attached Session Modules", "value": f"Trade: {'Yes' if trade_imp else 'No'} | Stress: {'Yes' if stress_res else 'No'}", "sub": f"10-K Research: {corp_res.get('ticker', 'Yes') if corp_summary else 'No'}", "tone": "muted"},
         ]
     )
 
@@ -67,7 +83,7 @@ def render() -> None:
 
     if gen_rep_clicked:
         steps = [
-            {"label": "Verify Portfolio, Trade & Stress Evidence Bundle", "status": "Completed", "detail": f"{portfolio.portfolio_id} ({portfolio.as_of_date})"},
+            {"label": "Verify Portfolio, Mandate & Evidence Bundle", "status": "Completed", "detail": f"{portfolio.portfolio_id} ({portfolio.as_of_date})"},
             {"label": "AI 12-Section Executive Report Generation", "status": "Running", "detail": ""},
         ]
         st.session_state["ai_in_flight"] = True
@@ -140,7 +156,34 @@ def render() -> None:
         "Governance Notice: AI-generated assessments provide analytical support and do NOT represent a final human committee decision."
     )
 
-    st.subheader("Plain-English Executive Overview")
+    # Shared deterministic summary metrics & mandate table used across screen, .md, and .pdf
+    summary_metrics = [
+        ("Total Portfolio Value", fmt_currency(analytics["total_value"], 2)),
+        ("Cash Cushion", f"{fmt_currency(analytics['cash_balance'], 2)} ({fmt_pct(analytics['cash_weight_pct'])})"),
+        ("Modeled Net Expected Return", f"{fmt_pct(fwd['net_expected_return_pct'])} (after {fmt_bps(fwd['total_fee_drag_bps'])} fees)"),
+        ("Expected Annual Dollar Gain", fmt_currency(fwd["expected_annual_dollar_gain"], 2, signed=True)),
+        ("Annualized Volatility", fmt_pct(fwd["annualized_volatility_pct"])),
+        ("Forward Sharpe Ratio", fmt_ratio(fwd["forward_sharpe_ratio"])),
+        ("1-Year 95% Parametric VaR", fmt_pct(pdr["one_year_95_var_pct"])),
+        ("Mandate Overall Verdict", str(mandate.get("overall_verdict", "UNAVAILABLE"))),
+    ]
+    cat_map = {
+        "MANDATORY": "Mandatory",
+        "OBJECTIVE_PREFERENCE": "Objective",
+        "LOOKTHROUGH_AUDIT": "Look-Through",
+    }
+    mandate_rows = [
+        {
+            "Restriction": r.get("name"),
+            "Category": cat_map.get(str(r.get("category", "")), str(r.get("category", ""))),
+            "Actual Value": r.get("actual") if r.get("actual") is not None else "Unavailable",
+            "Required Threshold": r.get("limit") if r.get("limit") is not None else "N/A",
+            "Status": r.get("status"),
+        }
+        for r in mandate.get("rules", [])
+    ]
+
+    st.markdown("#### Plain-English Executive Overview")
     with st.container(border=True):
         render_safe_md(parsed.get("beginner_executive_summary", ""))
 
@@ -154,30 +197,63 @@ def render() -> None:
             st.markdown("**System Readiness Consideration**")
             render_safe_md(f"**{parsed.get('system_readiness_assessment', '')}** — {parsed.get('system_readiness_rationale', '')}")
 
+    # Deterministic visual snapshot & restriction table consistent with briefing
+    ch1, ch2 = st.columns(2)
+    with ch1:
+        st.plotly_chart(chart_portfolio_allocation(analytics), use_container_width=True)
+    with ch2:
+        st.plotly_chart(chart_weight_vs_risk_contribution(analytics), use_container_width=True)
+
+    hist_series = compute_portfolio_historical_series(portfolio)
+    if hist_series.get("available"):
+        with st.expander("Historical 60-Month Performance Context (Separated from Forward CAPM)", expanded=False):
+            st.plotly_chart(chart_historical_performance(hist_series), use_container_width=True)
+
+    st.markdown("#### Active Investment Restrictions Summary")
+    st.dataframe(pd.DataFrame(mandate_rows), use_container_width=True, hide_index=True)
+
     report_md = str(parsed.get("report_markdown", ""))
+    export_title = f"Executive Portfolio Report — {portfolio.name}"
+    export_sub = f"Portfolio ID: {portfolio.portfolio_id} | Data Cutoff: {portfolio.as_of_date}"
+    export_meta = [
+        f"Execution Route: {rep['envelope'].response_mode} | Validation: {rep['validation'].status}",
+        f"Model: {rep['envelope'].model} | Signature: {rep.get('portfolio_signature', '')}",
+    ]
+
+    full_md = build_full_markdown_export(
+        title=export_title,
+        subtitle=export_sub,
+        meta_lines=export_meta,
+        beginner_summary=str(parsed.get("beginner_executive_summary", "")),
+        markdown_body=report_md,
+        action_assessment=str(parsed.get("investment_action_assessment", "")),
+        readiness_assessment=str(parsed.get("system_readiness_assessment", "")),
+        readiness_rationale=str(parsed.get("system_readiness_rationale", "")),
+        summary_metrics=summary_metrics,
+    )
+    pdf_bytes = build_executive_report_pdf(
+        title=export_title,
+        subtitle=export_sub,
+        meta_lines=export_meta,
+        beginner_summary=str(parsed.get("beginner_executive_summary", "")),
+        markdown_body=report_md,
+        action_assessment=str(parsed.get("investment_action_assessment", "")),
+        readiness_assessment=str(parsed.get("system_readiness_assessment", "")),
+        readiness_rationale=str(parsed.get("system_readiness_rationale", "")),
+        summary_metrics=summary_metrics,
+        mandate_rows=mandate_rows,
+    )
+
     d1, d2 = st.columns(2)
     with d1:
         st.download_button(
             "Download Markdown (.md)",
-            data=report_md.encode("utf-8"),
+            data=full_md.encode("utf-8"),
             file_name=f"Executive_Report_{portfolio.portfolio_id}_{portfolio.as_of_date}.md",
             mime="text/markdown",
             use_container_width=True,
         )
     with d2:
-        pdf_bytes = build_executive_report_pdf(
-            title=f"Executive Portfolio Report — {portfolio.name}",
-            subtitle=f"Portfolio ID: {portfolio.portfolio_id} | Data Cutoff: {portfolio.as_of_date}",
-            meta_lines=[
-                f"Execution Route: {rep['envelope'].response_mode} | Validation: {rep['validation'].status}",
-                f"Model: {rep['envelope'].model} | Signature: {rep.get('portfolio_signature', '')}",
-            ],
-            beginner_summary=str(parsed.get("beginner_executive_summary", "")),
-            markdown_body=report_md,
-            action_assessment=str(parsed.get("investment_action_assessment", "")),
-            readiness_assessment=str(parsed.get("system_readiness_assessment", "")),
-            readiness_rationale=str(parsed.get("system_readiness_rationale", "")),
-        )
         if pdf_bytes:
             st.download_button(
                 "Download PDF (.pdf)",
@@ -190,8 +266,9 @@ def render() -> None:
             st.caption("PDF export requires optional ReportLab package; Markdown download available.")
 
     st.divider()
+    st.markdown("#### Detailed 12-Section Investment Committee Briefing")
     with st.container(border=True):
-        render_safe_md(report_md)
+        render_safe_md(normalize_report_headings_md(report_md))
 
     with st.expander("Sources & Technical Report Validation Diagnostics", expanded=False):
         st.write(

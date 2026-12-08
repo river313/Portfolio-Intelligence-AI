@@ -136,42 +136,39 @@ def get_checklist_options(workflow_type: str, target_ticker: Optional[str] = Non
 
 
 def render_progress_status_panel(steps: List[Dict[str, str]], title: str = "Analytical Execution Progress") -> None:
-    """Render truthful step-by-step execution states: Pending | Running | Completed | Unavailable | Failed."""
+    """
+    Render an authentic progress bar and vertical native Streamlit execution checklist
+    without raw HTML strings. Tracks actual states: Pending | Running | Completed | Unavailable | Failed.
+    """
     if not steps:
         return
-    tone_map = {
-        "Pending": ("pi-badge-muted", COLORS["text_secondary"]),
-        "Running": ("pi-badge-info", COLORS["accent"]),
-        "Completed": ("pi-badge-pass", COLORS["positive"]),
-        "Unavailable": ("pi-badge-warn", COLORS["warning"]),
-        "Failed": ("pi-badge-fail", COLORS["negative"]),
+
+    terminal = {"Completed", "Unavailable", "Failed"}
+    done_count = sum(1 for s in steps if s.get("status") in terminal)
+    running_count = sum(1 for s in steps if s.get("status") == "Running")
+    ratio = (done_count + 0.5 * running_count) / max(1, len(steps))
+    ratio = max(0.0, min(1.0, ratio))
+
+    badge_labels = {
+        "Pending": ":gray[PENDING]",
+        "Running": ":blue[RUNNING]",
+        "Completed": ":green[COMPLETED]",
+        "Unavailable": ":orange[UNAVAILABLE]",
+        "Failed": ":red[FAILED]",
     }
-    rows_html = []
-    for step in steps:
-        status = step.get("status", "Pending")
-        cls, color = tone_map.get(status, ("pi-badge-muted", COLORS["text_secondary"]))
-        detail = step.get("detail", "")
-        det_html = f'<div style="font-size:0.78rem;color:{COLORS["text_secondary"]};margin-top:0.15rem;">{html.escape(detail)}</div>' if detail else ""
-        rows_html.append(
-            f"""
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:0.45rem 0;border-bottom:1px solid {COLORS['border']};">
-              <div>
-                <div style="font-size:0.86rem;font-weight:500;color:{COLORS['text_primary']};">{html.escape(step.get('label', ''))}</div>
-                {det_html}
-              </div>
-              <span class="pi-badge {cls}" style="color:{color};">{html.escape(status)}</span>
-            </div>
-            """
-        )
-    st.markdown(
-        f"""
-        <div class="pi-card">
-          <div class="pi-section-label" style="margin-top:0;">{html.escape(title)}</div>
-          {''.join(rows_html)}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+
+    with st.container(border=True):
+        st.markdown(f"**{title}** ({done_count}/{len(steps)} finalized)")
+        st.progress(ratio)
+        for step in steps:
+            status = str(step.get("status", "Pending"))
+            label = str(step.get("label", ""))
+            detail = str(step.get("detail", ""))
+            c_lbl, c_stat = st.columns([3.2, 1.0])
+            with c_lbl:
+                st.markdown(f"**{label}**" + (f"  \n<small style='color:{COLORS['text_secondary']}'>{html.escape(detail)}</small>" if detail else ""), unsafe_allow_html=bool(detail))
+            with c_stat:
+                st.markdown(badge_labels.get(status, status))
 
 
 def render_guided_configuration_panel(

@@ -169,16 +169,21 @@ def render_mandate_table(mandate: Dict[str, Any]) -> None:
         unsafe_allow_html=True,
     )
     rules = mandate.get("rules", [])
+    cat_map = {
+        "MANDATORY": "Mandatory Restriction",
+        "OBJECTIVE_PREFERENCE": "Objective / Alert",
+        "LOOKTHROUGH_AUDIT": "Look-Through Audit",
+    }
     if rules:
         df = pd.DataFrame(
             [
                 {
                     "Rule": r.get("name"),
-                    "Type": "Hard Limit" if r.get("category") == "MANDATORY" else "Objective / Alert",
+                    "Category": cat_map.get(str(r.get("category", "")), str(r.get("category", ""))),
                     "Status": r.get("status"),
-                    "Observed": r.get("observed"),
-                    "Threshold": r.get("threshold"),
-                    "Notes": r.get("detail"),
+                    "Actual Value": r.get("actual") if r.get("actual") is not None else "Unavailable",
+                    "Required Threshold": r.get("limit") if r.get("limit") is not None else "N/A",
+                    "Explanation": r.get("detail"),
                 }
                 for r in rules
             ]

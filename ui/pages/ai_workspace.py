@@ -84,12 +84,14 @@ def _render_portfolio_intelligence_alerts(analytics: dict, mandate: dict) -> Non
             cls = "pi-alert-row pi-alert-row-fail" if is_mand else "pi-alert-row"
             clr = COLORS["negative"] if is_mand else COLORS["warning"]
             title_lbl = "Investment Restriction Breach" if is_mand else "Objective Alert"
+            act_val = r.get("actual") if r.get("actual") is not None else "Unavailable"
+            lim_val = r.get("limit") if r.get("limit") is not None else "N/A"
             st.markdown(
                 f"""
                 <div class="{cls}">
                   <div style="font-weight:600;color:{clr};font-size:0.9rem;">{html.escape(title_lbl)} — {html.escape(str(r.get('name', '')))}</div>
                   <div style="color:{COLORS['text_primary']};font-size:0.86rem;margin-top:0.18rem;">
-                    Observed: {html.escape(str(r.get('observed', '')))} (Limit: {html.escape(str(r.get('threshold', '')))}). {html.escape(str(r.get('detail', '')))}
+                    Actual: {html.escape(str(act_val))} vs. Threshold: {html.escape(str(lim_val))}. {html.escape(str(r.get('detail', '')))}
                   </div>
                 </div>
                 """,

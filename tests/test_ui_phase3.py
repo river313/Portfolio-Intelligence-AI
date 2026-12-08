@@ -34,9 +34,10 @@ from ui.analysis_flows import (
     get_checklist_options,
     render_progress_status_panel,
 )
-from ui.briefing import render_portfolio_briefing
+from ui.briefing import _build_prioritized_considerations, render_portfolio_briefing
 from ui.formatting import (
     build_executive_report_pdf,
+    build_full_markdown_export,
     escape_markdown_dollars,
     fmt_bps,
     fmt_currency,
@@ -45,6 +46,7 @@ from ui.formatting import (
     fmt_pp,
     fmt_ratio,
     fmt_shares,
+    normalize_report_headings_md,
 )
 from ui.pages import (
     ai_workspace,
@@ -222,10 +224,53 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
             render_progress_status_panel(bundle["execution_steps"])
             render_portfolio_briefing(bundle)
 
-            # Mutating active portfolio marks the guided bundle STALE
-            p2 = build_portfolio_from_target_weights("P2", "Changed", 1_000_000.0, {"SPY": 0.90, "CASH": 0.10})
+            # Verify baseline mandate mappings match exact deterministic outputs (zero None)
+            rules_by_id = {r["rule_id"]: r for r in bundle["mandate"]["rules"]}
+            self.assertEqual(rules_by_id["M1_FULL_INVESTMENT"]["actual"], "100.00%")
+            self.assertEqual(rules_by_id["M1_FULL_INVESTMENT"]["limit"], "100.00%")
+            self.assertEqual(rules_by_id["M4_RESERVE_FLOOR"]["actual"], "35.00%")
+            self.assertEqual(rules_by_id["M4_RESERVE_FLOOR"]["limit"], ">= 3.00%")
+            self.assertEqual(rules_by_id["M5_LIQUIDITY"]["actual"], "100.00%")
+            self.assertEqual(rules_by_id["M5_LIQUIDITY"]["limit"], ">= 90.00%")
+            self.assertEqual(rules_by_id["M6_DIRECT_ISSUER_CAP"]["actual"], "10.00%")
+            self.assertEqual(rules_by_id["M6_DIRECT_ISSUER_CAP"]["limit"], "<= 8.00%")
+            self.assertEqual(rules_by_id["O2_RETURN_HURDLE"]["actual"], "8.50%")
+            self.assertEqual(rules_by_id["O2_RETURN_HURDLE"]["limit"], ">= 6.50%")
+            self.assertEqual(rules_by_id["M7_LOOKTHROUGH_ISSUER"]["category"], "LOOKTHROUGH_AUDIT")
+
+            # Verify considerations respect governance & transaction cost rules
+            cons = _build_prioritized_considerations(bundle["analytics"], bundle["mandate"], bundle["valuations"])
+            joined_cons = " ".join(
+                f"{c.get('finding','')} {c.get('evidence','')} {c.get('consideration','')} {c.get('reversal','')}"
+                for c in cons
+            )
+            self.assertNotIn("None", joined_cons)
+            self.assertNotIn("$20,000", joined_cons)
+            self.assertIn("authorization", joined_cons.lower())
+            self.assertIn("transaction cost", joined_cons.lower())
+            self.assertIn("does not automatically resolve", joined_cons.lower())
+
+            # Mutating to a different mandate & portfolio updates dynamic values cleanly and marks bundle STALE
+            presets = get_mandate_presets()
+            p2 = build_portfolio_from_target_weights(
+                "P2",
+                "Conservative Test",
+                500_000.0,
+                {"SPY": 0.50, "IEF": 0.30, "CASH": 0.20},
+                constraints=presets["Institutional Conservative Reserve"],
+            )
             set_active_portfolio(p2)
             self.assertTrue(is_guided_bundle_stale(bundle))
+            b2 = execute_portfolio_guided_analysis(
+                portfolio=p2,
+                selected_areas=cp["areas"],
+                preferences={"objective": "Capital Preservation", "horizon": "Short-Term (1-3 Years)", "risk_tolerance": "Conservative", "depth": "Standard Briefing"},
+                force_refresh_ai=False,
+            )
+            r2_map = {r["rule_id"]: r for r in b2["mandate"]["rules"]}
+            self.assertEqual(r2_map["M4_RESERVE_FLOOR"]["actual"], "50.00%")
+            self.assertEqual(r2_map["M4_RESERVE_FLOOR"]["limit"], ">= 20.00%")
+            self.assertEqual(r2_map["M6_DIRECT_ISSUER_CAP"]["status"], "PASS")
 
     def test_bounded_corrective_retry_audit(self) -> None:
         p = build_default_demo_portfolio()
@@ -353,15 +398,43 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
             title="Executive Portfolio Report — Test",
             subtitle="As-Of Cutoff 2026-12-04",
             meta_lines=["Route: TEST_MOCK | Validation: VALID"],
-            beginner_summary="Balanced reserve and equity sleeve.",
-            markdown_body="## 1. Executive Summary\n- Cash weight is 10.0%.",
+            beginner_summary="Portfolio totals $1,000,000.00 with 8.50% modeled return.",
+            markdown_body="## 1. Executive Summary\n- Cash weight is 10.00%.\n| Security | Weight | Value |\n|---|---|---|\n| **SPY** | 50.00% | $500,000.00 |",
             action_assessment="Hold pending review.",
             readiness_assessment="APPROVE",
             readiness_rationale="All deterministic checks succeeded.",
+            summary_metrics=[("Total Portfolio Value", "$1,000,000.00"), ("Modeled Net Return", "8.50%")],
+            mandate_rows=[{"Restriction": "Direct Issuer Cap", "Category": "Mandatory", "Actual Value": "10.00%", "Required Threshold": "<= 8.00%", "Status": "FAIL"}],
         )
         self.assertIsNotNone(pdf_bytes)
         assert pdf_bytes is not None
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
+
+        # Actually inspect generated PDF contents via pypdf
+        import io
+        from pypdf import PdfReader
+
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+        extracted = "\n".join(page.extract_text() or "" for page in reader.pages)
+        self.assertIn("Executive Portfolio Report", extracted)
+        self.assertIn("$1,000,000.00", extracted)
+        self.assertIn("Direct Issuer Cap", extracted)
+        self.assertIn("<= 8.00%", extracted)
+        self.assertIn("Page 1", extracted)
+
+        full_md = build_full_markdown_export(
+            title="Executive Portfolio Report — Test",
+            subtitle="As-Of Cutoff 2026-12-04",
+            meta_lines=["Route: TEST_MOCK"],
+            beginner_summary="Summary text.",
+            markdown_body="## 1. Executive Summary",
+            action_assessment="Conditional review.",
+            readiness_assessment="REVISE",
+            readiness_rationale="Policy breach.",
+            summary_metrics=[("Total Portfolio Value", "$1,000,000.00")],
+        )
+        self.assertIn("Total Portfolio Value", full_md)
+        self.assertIn("#### 1. Executive Summary", normalize_report_headings_md("# Top\n## 1. Executive Summary"))
 
     def test_charts_and_edge_cases(self) -> None:
         p = build_default_demo_portfolio()
