@@ -4,7 +4,7 @@
 **Lead Analyst / Author:** Elliot Rivera  
 **Frozen Application Baseline:** Commit `6b396e1` (Tag: `phase3-freeze-6b396e1`)  
 **Common Data Cutoff (`as_of_date`):** `2026-12-04`  
-**Experiment Status:** `PENDING HUMAN AI-OFF PREDICTION` *(Do not execute the scenario or ask AI before Elliot completes, commits, and pushes Section 3.)*
+**Experiment Status:** `PREDICTION LOCKED & CONFIRMED (Before Step 2 Execution)` *(Section 3 confirmed AI-off and committed/pushed prior to execution.)*
 
 ---
 
@@ -51,14 +51,14 @@
 ## 3. Human AI-Off Prediction *(Completed by Elliot BEFORE Running Experiment or AI)*
 
 **Prediction Author:** Elliot Rivera  
-**Prediction Date / Timestamp:** `[YYYY-MM-DD HH:MM]`  
-**AI Assistance Used for This Prediction:** `NONE (100% Human AI-Off Prediction)`
+**Prediction Date / Timestamp:** `2026-12-08 17:28 EST`  
+**AI Assistance Used for This Prediction:** `NONE (100% Human AI-Off Prediction — explicitly confirmed by Elliot Rivera prior to commit/push)`
 
 ### Question 1 — What happens to IREN's business valuation and cash floor?
 In plain English, do you expect IREN's FCFF intrinsic value per share (currently `$8.26`) to go up, go down, or trigger a model refusal (for example, breaching the `$500M` minimum cash reserve floor or turning Year-5 FCFF negative)? Briefly explain why.
 
 > **Elliot's Prediction:**  
-> `[Write your answer here]`
+> I expect IREN's intrinsic value to decrease below $8.26 because weaker financial performance would reduce its expected future cash flows.
 
 ### Question 2 — Which holdings lose money in the portfolio, and which one drives the biggest loss?
 Across `SPY (50%)`, `IEF (25%)`, `AAPL (10%)`, `IREN (5%)`, and `CASH (10%)`:
@@ -66,20 +66,22 @@ Across `SPY (50%)`, `IEF (25%)`, `AAPL (10%)`, `IREN (5%)`, and `CASH (10%)`:
 - Which holding do you expect to have the **largest dollar loss**, and which holding do you expect to have the **largest percentage drop**?
 
 > **Elliot's Prediction:**  
-> `[Write your answer here]`
+> I expect the overall portfolio to lose money. SPY could lose the most in dollar terms because of its larger allocation, while IREN could lose the most in percentage terms because of its higher risk.
 
 ### Question 3 — What happens to the portfolio's downside alert and rule status?
 Do you expect this scenario to:
 - Breach the portfolio's `10.0%` downside alert threshold (`downside_alert_pct`), stay inside `10.0%`, or show `UNAVAILABLE` (if IREN's DCF refuses)?
 
 > **Elliot's Prediction:**  
-> `[Write your answer here]`
+> I predict the portfolio will lose less than 10% because diversification, bonds, and cash should help offset equity losses.
 
 ### Question 4 — Predicted Decision Effect (Before Seeing Any Output)
 If the actual run matches your prediction above, what concrete investment-committee action would you take on the `$1,000,000` portfolio (`PI-DEMO-01`) — such as holding, trimming/selling `IREN`, fixing `AAPL`, adjusting `IEF`, or raising cash — and what specific trigger would cause you to reverse that decision later?
 
 > **Elliot's Prediction:**  
-> `[Write your answer here]`
+> I would prefer to wait before approving the portfolio. I would reconsider if market conditions improved, IREN's valuation recovered, and the portfolio demonstrated an acceptable level of risk.
+
+*Disclaimer recorded by Elliot:* These are hypothetical academic predictions, not calculated results. Actual outcomes could differ.
 
 ---
 
