@@ -213,6 +213,91 @@ class TestCoreEnginesAndIntegration(unittest.TestCase):
         m6_clear = next(r for r in t_clear.post_mandate["rules"] if r["rule_id"] == "M6_DIRECT_ISSUER_CAP")
         self.assertEqual(m6_clear["status"], "PASS")
 
+    def test_cash_flow_withdrawals_and_contributions_reconcile(self) -> None:
+        from core.trade_simulator import run_withdrawal_sensitivity_table, simulate_cash_flow
+        from ui.state import build_default_demo_portfolio
+
+        base = build_default_demo_portfolio()
+
+        # 1. Proportional $250,000 withdrawal preserves weights identically
+        w_prop = simulate_cash_flow(base, "WITHDRAWAL", 250_000.0, "PROPORTIONAL")
+        self.assertTrue(w_prop.reconciliation_ok)
+        self.assertTrue(w_prop.weights_invariant)
+        self.assertEqual(w_prop.net_external_cash_flow_usd, -250_000.0)
+        self.assertAlmostEqual(w_prop.deltas["expected_return_pp"], 0.0, places=3)
+        self.assertAlmostEqual(w_prop.deltas["volatility_pp"], 0.0, places=3)
+        self.assertAlmostEqual(
+            w_prop.post_analytics["total_value"],
+            1_000_000.0 - 250_000.0 - w_prop.transaction_cost_usd,
+            places=2,
+        )
+
+        # 2. Cash-first $250,000 withdrawal drains $100k cash then liquidates $150k risky holdings
+        w_cf = simulate_cash_flow(base, "WITHDRAWAL", 250_000.0, "CASH_FIRST")
+        self.assertTrue(w_cf.reconciliation_ok)
+        self.assertFalse(w_cf.weights_invariant)
+        self.assertAlmostEqual(w_cf.post_analytics["cash_balance"], 0.0, places=2)
+        self.assertGreater(w_cf.deltas["expected_return_pp"], 0.0)
+        self.assertGreater(w_cf.deltas["volatility_pp"], 0.0)
+        m6_cf = next(r for r in w_cf.post_mandate["rules"] if r["rule_id"] == "M6_DIRECT_ISSUER_CAP")
+        self.assertEqual(m6_cf["status"], "FAIL")
+        self.assertGreater(float(str(m6_cf["actual"]).rstrip("%")), 10.0)
+
+        # 3. Selected holdings $250,000 withdrawal ($100k CASH + $150k SPY)
+        w_sel = simulate_cash_flow(base, "WITHDRAWAL", 250_000.0, "SELECTED", selected_amounts={"CASH": 100_000.0, "SPY": 150_000.0})
+        self.assertTrue(w_sel.reconciliation_ok)
+        self.assertAlmostEqual(w_sel.post_analytics["cash_balance"], 0.0, places=2)
+
+        # 4. $100,000 contributions (CASH & PROPORTIONAL & SELECTED)
+        c_cash = simulate_cash_flow(base, "CONTRIBUTION", 100_000.0, "CASH")
+        self.assertTrue(c_cash.reconciliation_ok)
+        self.assertEqual(c_cash.net_external_cash_flow_usd, 100_000.0)
+        self.assertAlmostEqual(c_cash.post_analytics["cash_balance"], 200_000.0, places=2)
+
+        c_prop = simulate_cash_flow(base, "CONTRIBUTION", 100_000.0, "PROPORTIONAL")
+        self.assertTrue(c_prop.reconciliation_ok)
+        self.assertTrue(c_prop.weights_invariant)
+
+        c_sel = simulate_cash_flow(base, "CONTRIBUTION", 100_000.0, "SELECTED", selected_amounts={"IEF": 80_000.0, "CASH": 20_000.0})
+        self.assertTrue(c_sel.reconciliation_ok)
+
+        # 5. Bounds checks
+        with self.assertRaises(ValueError):
+            simulate_cash_flow(base, "WITHDRAWAL", 0.0, "PROPORTIONAL")
+        with self.assertRaises(ValueError):
+            simulate_cash_flow(base, "WITHDRAWAL", 1_500_000.0, "PROPORTIONAL")
+        with self.assertRaises(ValueError):
+            simulate_cash_flow(base, "WITHDRAWAL", 250_000.0, "SELECTED", selected_amounts={"CASH": 150_000.0, "SPY": 100_000.0})
+
+        # 6. Multi-tier sensitivity table
+        sens = run_withdrawal_sensitivity_table(base, (50_000.0, 100_000.0, 250_000.0, 500_000.0), "PROPORTIONAL")
+        self.assertEqual(len(sens), 4)
+        self.assertTrue(all(r["status"] == "OK" for r in sens))
+        self.assertGreater(sens[0]["expected_dollar_gain_usd"], sens[-1]["expected_dollar_gain_usd"])
+        self.assertGreater(sens[0]["var_95_usd"], sens[-1]["var_95_usd"])
+
+    def test_fcfe_gap_independent_and_market_intel_isolated(self) -> None:
+        from unittest.mock import patch
+        from core.corporate_dcf import value_company
+        from core.market_intel import build_external_research_links, fetch_yfinance_headlines
+
+        iren = value_company("IREN")
+        expected_fcfe_gap = round(((iren.fcfe_base_per_share / iren.market_price) - 1.0) * 100.0, 2)
+        self.assertAlmostEqual(iren.fcfe_upside_downside_pct, expected_fcfe_gap, places=2)
+        self.assertNotAlmostEqual(iren.fcfe_upside_downside_pct, iren.dcf_upside_downside_pct, places=2)
+
+        jpm = value_company("JPM")
+        self.assertIsNone(jpm.fcfe_upside_downside_pct)
+
+        links = build_external_research_links("AAPL")
+        self.assertIn("finance.yahoo.com/quote/AAPL/news", links["yahoo_news"])
+        self.assertIn("sec.gov/edgar/browse", links["sec_edgar"])
+
+        with patch("yfinance.Ticker", side_effect=RuntimeError("offline mock")):
+            fb = fetch_yfinance_headlines("IREN")
+            self.assertEqual(fb["status"], "UNAVAILABLE")
+            self.assertEqual(fb["headlines"], [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

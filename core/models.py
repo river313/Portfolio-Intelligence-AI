@@ -177,6 +177,7 @@ class ValuationResult:
     balance_sheet_balanced: Optional[bool] = None
     max_bs_gap_m: Optional[float] = None
     dcf_upside_downside_pct: Optional[float] = None
+    fcfe_upside_downside_pct: Optional[float] = None
     methodology_note: str = (
         "DCF valuation upside/downside is an intrinsic value gap vs. market price, "
         "NOT a 1-year expected annual return."

@@ -50,7 +50,7 @@ def _apply_layout(fig: go.Figure, title: str = "", height: int = 340) -> go.Figu
 
 
 def chart_portfolio_allocation(analytics: Dict[str, Any]) -> go.Figure:
-    """Donut chart of holdings and cash weights."""
+    """Donut chart of holdings and cash weights with portfolio summary in center."""
     weights = analytics.get("weights", {})
     items = [(k, v * 100.0) for k, v in weights.items() if v > 1e-6]
     items.sort(key=lambda x: x[1], reverse=True)
@@ -58,18 +58,32 @@ def chart_portfolio_allocation(analytics: Dict[str, Any]) -> go.Figure:
         items = [("CASH", 100.0)]
     labels = [x[0] for x in items]
     values = [round(x[1], 2) for x in items]
+    total_val = float(analytics.get("total_value") or 0.0)
+    if total_val >= 1_000_000:
+        center_val = f"${total_val / 1_000_000:.2f}M".replace(".00M", "M")
+    elif total_val >= 1_000:
+        center_val = f"${total_val / 1_000:,.0f}K"
+    else:
+        center_val = f"${total_val:,.0f}"
     fig = go.Figure(
         data=[
             go.Pie(
                 labels=labels,
                 values=values,
-                hole=0.58,
+                hole=0.62,
                 marker=dict(colors=SERIES_PALETTE[: len(labels)], line=dict(color=COLORS["bg_canvas"], width=2)),
                 textinfo="label+percent",
                 textfont=dict(color=COLORS["text_primary"], size=11),
                 hovertemplate="<b>%{label}</b><br>Weight: %{value:.2f}%<extra></extra>",
             )
         ]
+    )
+    fig.add_annotation(
+        text=f"<b>{center_val}</b><br><span style='font-size:11px;color:#94A3B8'>{len(items)} positions</span>",
+        x=0.5,
+        y=0.5,
+        showarrow=False,
+        font=dict(size=16, color=COLORS["text_primary"]),
     )
     return _apply_layout(fig, "Portfolio Allocation by Position", height=320)
 
@@ -315,3 +329,56 @@ def chart_stress_impacts(stress_result: Dict[str, Any]) -> go.Figure:
     )
     fig.update_yaxes(title="Dollar Impact ($)")
     return _apply_layout(fig, "Scenario Impact by Portfolio Position", height=320)
+
+
+def chart_withdrawal_sensitivity(sens_rows: List[Dict[str, Any]]) -> go.Figure:
+    """Plot withdrawal amount against post-withdrawal expected dollar gain and annualized volatility."""
+    valid_rows = [r for r in sens_rows if r.get("status") == "OK"]
+    if not valid_rows:
+        fig = go.Figure()
+        fig.add_annotation(text="No valid withdrawal sensitivity points available.", showarrow=False, font=dict(color=COLORS["text_secondary"]))
+        return _apply_layout(fig, "Withdrawal Sensitivity Analysis", height=300)
+
+    labels = [f"${r['withdrawal_usd']:,.0f}" for r in valid_rows]
+    gains = [float(r["expected_dollar_gain_usd"]) for r in valid_rows]
+    vols = [float(r["annual_volatility_pct"]) for r in valid_rows]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            name="Expected Annual Gain ($)",
+            x=labels,
+            y=gains,
+            marker_color=COLORS["accent"],
+            text=[f"${g:,.0f}" for g in gains],
+            textposition="outside",
+            textfont=dict(color=COLORS["text_primary"]),
+            hovertemplate="Withdrawal %{x}<br>Expected Gain: $%{y:,.0f}/yr<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            name="Annual Volatility (%)",
+            x=labels,
+            y=vols,
+            yaxis="y2",
+            mode="lines+markers",
+            line=dict(color=COLORS["warning"], width=2.5),
+            marker=dict(size=8),
+            hovertemplate="Withdrawal %{x}<br>Volatility: %{y:.2f}%<extra></extra>",
+        )
+    )
+    _apply_layout(fig, "Withdrawal Sensitivity: Expected Annual Gain vs. Volatility", height=320)
+    fig.update_layout(
+        yaxis=dict(title="Expected Annual Gain ($)", gridcolor="rgba(148,163,184,0.12)"),
+        yaxis2=dict(
+            title="Annual Volatility (%)",
+            overlaying="y",
+            side="right",
+            showgrid=False,
+            rangemode="tozero",
+            tickfont=dict(color=COLORS["warning"]),
+            title_font=dict(color=COLORS["warning"]),
+        ),
+    )
+    return fig

@@ -177,3 +177,167 @@ def answer_portfolio_question(
         "manual_prompt_bundle": env.manual_prompt_bundle,
         "corrective_audit": audit,
     }
+
+
+def explain_cash_flow_impact(
+    portfolio: Portfolio,
+    impact: Any,
+    sensitivity_rows: Optional[list] = None,
+    model: Optional[str] = None,
+    manual_raw_response: Optional[str] = None,
+    transport_fn: Optional[TransportFn] = None,
+) -> Dict[str, Any]:
+    """Generate a validated AI explanation of a deterministic withdrawal or contribution impact."""
+    from ai.context_builder import _extract_numeric_allowlist
+
+    ctx = build_portfolio_context(portfolio)
+    pre_fwd = impact.pre_analytics["modeled_forward"]
+    post_fwd = impact.post_analytics["modeled_forward"]
+    pre_var = impact.pre_analytics["parametric_downside_risk"]
+    post_var = impact.post_analytics["parametric_downside_risk"]
+    extra = {
+        "cash_flow_simulation": {
+            "flow_type": impact.flow_type,
+            "funding_method": impact.funding_method,
+            "requested_amount_usd": impact.requested_amount_usd,
+            "net_external_cash_flow_usd": impact.net_external_cash_flow_usd,
+            "cash_change_usd": impact.cash_change_usd,
+            "gross_securities_traded_usd": impact.gross_securities_traded_usd,
+            "transaction_cost_usd": impact.transaction_cost_usd,
+            "turnover_pct": impact.turnover_pct,
+            "weights_invariant": impact.weights_invariant,
+            "pre_metrics": {
+                "total_value": impact.pre_analytics["total_value"],
+                "cash_balance": impact.pre_analytics["cash_balance"],
+                "cash_weight_pct": impact.pre_analytics["cash_weight_pct"],
+                "net_expected_return_pct": pre_fwd["net_expected_return_pct"],
+                "expected_annual_dollar_gain": pre_fwd["expected_annual_dollar_gain"],
+                "annualized_volatility_pct": pre_fwd["annualized_volatility_pct"],
+                "forward_sharpe_ratio": pre_fwd["forward_sharpe_ratio"],
+                "one_year_95_var_pct": pre_var["one_year_95_var_pct"],
+                "one_year_95_var_usd": pre_var.get("one_year_95_var_usd"),
+            },
+            "post_metrics": {
+                "total_value": impact.post_analytics["total_value"],
+                "cash_balance": impact.post_analytics["cash_balance"],
+                "cash_weight_pct": impact.post_analytics["cash_weight_pct"],
+                "net_expected_return_pct": post_fwd["net_expected_return_pct"],
+                "expected_annual_dollar_gain": post_fwd["expected_annual_dollar_gain"],
+                "annualized_volatility_pct": post_fwd["annualized_volatility_pct"],
+                "forward_sharpe_ratio": post_fwd["forward_sharpe_ratio"],
+                "one_year_95_var_pct": post_var["one_year_95_var_pct"],
+                "one_year_95_var_usd": post_var.get("one_year_95_var_usd"),
+            },
+            "deltas": impact.deltas,
+            "per_ticker_actions": impact.per_ticker_actions,
+            "pre_mandate_compliant": impact.pre_mandate.get("mandatory_compliant"),
+            "post_mandate_compliant": impact.post_mandate.get("mandatory_compliant"),
+            "post_mandate_breaches": impact.post_mandate.get("mandatory_failures", []),
+            "withdrawal_sensitivity_table": sensitivity_rows or [],
+        }
+    }
+    extra_nums = _extract_numeric_allowlist(extra)
+    question = (
+        f"Explain this deterministic {impact.flow_type} simulation (${impact.requested_amount_usd:,.2f}, "
+        f"funding method: {impact.funding_method}). "
+        f"Explicitly clarify that external cash flows are NOT investment profits or losses, explain what changed "
+        f"vs stayed the same (including portfolio weights, dollar gain, volatility, VaR, transaction costs, and mandate compliance), "
+        f"and use ONLY numbers present in cash_flow_simulation or portfolio_context."
+    )
+    sys_p, usr_p = ask_portfolio_prompts(ctx, question, extra_engine_result=extra)
+    env, val, audit = run_with_bounded_correction(
+        "ask_portfolio",
+        sys_p,
+        usr_p,
+        ctx,
+        model,
+        manual_raw_response,
+        transport_fn,
+        extra_allowlist=extra_nums,
+    )
+    return {
+        "task_type": "ask_portfolio",
+        "question": question,
+        "portfolio_signature": ctx["portfolio_signature"],
+        "envelope": env,
+        "validation": val,
+        "extra_engine_lookup": extra,
+        "manual_prompt_bundle": env.manual_prompt_bundle,
+        "corrective_audit": audit,
+    }
+
+
+def analyze_external_headline(
+    portfolio: Portfolio,
+    ticker: str,
+    headline_or_text: str,
+    headline_meta: Optional[Dict[str, Any]] = None,
+    model: Optional[str] = None,
+    manual_raw_response: Optional[str] = None,
+    transport_fn: Optional[TransportFn] = None,
+) -> Dict[str, Any]:
+    """
+    Analyze a user-selected headline or external disclosure snippet qualitatively against
+    the company's 2026-12-04 PIT valuation and active portfolio risk share.
+    Strictly labels output as headline-based and separate from historical PIT data.
+    """
+    from ai.context_builder import _extract_numeric_allowlist, sanitize_external_disclosure_text
+
+    t_up = ticker.strip().upper()
+    ctx = build_portfolio_context(portfolio)
+    val_res = value_company(t_up, as_of_date=portfolio.as_of_date)
+    an = analyze_portfolio(portfolio)
+    held_mv = next((p["market_value"] for p in an["positions"] if p["ticker"] == t_up), 0.0)
+    held_w = next((p["weight_pct"] for p in an["positions"] if p["ticker"] == t_up), 0.0)
+    risk_share = an["risk_contributions_pct"].get(t_up, 0.0)
+    sanitized = sanitize_external_disclosure_text(headline_or_text)
+
+    extra = {
+        "external_headline_context": {
+            "ticker": t_up,
+            "scope_note": f"Headline-based qualitative relevance check; separate from {portfolio.as_of_date} PIT snapshot.",
+            "sanitized_headline_or_snippet": sanitized["sanitized_text"],
+            "metadata": headline_meta or {},
+            "pit_valuation": {
+                "dcf_supported": val_res.dcf_supported,
+                "market_price": val_res.market_price,
+                "fcff_base_per_share": val_res.fcff_base_per_share,
+                "dcf_upside_downside_pct": val_res.dcf_upside_downside_pct,
+                "fcfe_upside_downside_pct": val_res.fcfe_upside_downside_pct,
+                "refusal_reason": val_res.refusal_reason,
+            },
+            "portfolio_exposure": {
+                "held_market_value_usd": round(held_mv, 2),
+                "portfolio_weight_pct": round(held_w, 2),
+                "variance_risk_contribution_pct": round(float(risk_share), 2),
+            },
+        }
+    }
+    extra_nums = _extract_numeric_allowlist(extra)
+    question = (
+        f"Analyze how this external headline/snippet for {t_up} could matter to revenue drivers, margins, CapEx, "
+        f"valuation assumptions, and portfolio risk. State clearly in missing_calculations_or_inputs that this is "
+        f"headline-based qualitative commentary separate from the {portfolio.as_of_date} PIT model and requires "
+        f"user confirmation of hypothetical stress parameters in Decision Lab before updating any numbers."
+    )
+    sys_p, usr_p = ask_portfolio_prompts(ctx, question, extra_engine_result=extra)
+    env, val, audit = run_with_bounded_correction(
+        "ask_portfolio",
+        sys_p,
+        usr_p,
+        ctx,
+        model,
+        manual_raw_response,
+        transport_fn,
+        extra_allowlist=extra_nums,
+    )
+    return {
+        "task_type": "ask_portfolio",
+        "question": question,
+        "portfolio_signature": ctx["portfolio_signature"],
+        "envelope": env,
+        "validation": val,
+        "extra_engine_lookup": extra,
+        "manual_prompt_bundle": env.manual_prompt_bundle,
+        "corrective_audit": audit,
+    }

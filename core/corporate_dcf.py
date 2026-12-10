@@ -662,6 +662,7 @@ def value_company(
     bull_vps = _run_case("bull")
     max_gap = max(abs(c["gap"]) for c in base_pf["checks"])
     upside_pct = ((base_dcf["value_per_share"] / market_price) - 1.0) * 100.0 if market_price else None
+    fcfe_upside_pct = ((base_fcfe["value_per_share"] / market_price) - 1.0) * 100.0 if market_price else None
 
     return ValuationResult(
         ticker=t_up,
@@ -682,6 +683,7 @@ def value_company(
         balance_sheet_balanced=(max_gap <= 0.01),
         max_bs_gap_m=round(max_gap, 4),
         dcf_upside_downside_pct=round(upside_pct, 2) if upside_pct is not None else None,
+        fcfe_upside_downside_pct=round(fcfe_upside_pct, 2) if fcfe_upside_pct is not None else None,
     )
 
 

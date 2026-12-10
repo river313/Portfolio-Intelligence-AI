@@ -25,7 +25,8 @@
   - [`core/sec_fundamentals.py`](core/sec_fundamentals.py) — 5-year audited SEC EDGAR XBRL metrics and Graham/Buffett/Burry screens with commercial-bank ratio exclusions for `JPM`.
   - [`core/corporate_dcf.py`](core/corporate_dcf.py) — Repaired 3-statement FCFF DCF (`IREN`, `AAPL`) using unlevered EBIT taxes, end-to-end CapEx propagation, 5-year balance-sheet articulation checks (`gap <= $0.01M`), `$500.0M` minimum cash reserve enforcement (`IREN`), and multi-driver sensitivity analysis.
   - [`core/portfolio_engine.py`](core/portfolio_engine.py) & [`core/mandate_engine.py`](core/mandate_engine.py) — Covariance-driven portfolio risk decomposition, CAPM/yield forward estimates (`8.50%` net / `15.03%` volatility / `0.308` Sharpe on default `PI-DEMO-01`), configurable IPS presets, dynamic direct-issuer checks (`AAPL 10.00% > 8.00%`), and explicit `UNAVAILABLE` labeling for ETF look-through (`M7_LOOKTHROUGH_ISSUER`).
-  - [`core/trade_simulator.py`](core/trade_simulator.py) — What-if trade engine (`BUY`, `INCREASE`, `REDUCE`, `SELL`, `REBALANCE`) with double-entry cash/position reconciliation.
+  - [`core/trade_simulator.py`](core/trade_simulator.py) — What-if trade engine (`BUY`, `INCREASE`, `REDUCE`, `SELL`, `REBALANCE`) and external cash-flow / sensitivity simulator (`WITHDRAWAL` via `PROPORTIONAL`, `CASH_FIRST`, or `SELECTED`, plus `CONTRIBUTION` and multi-tier `$50k–$500k` sensitivity) with exact double-entry reconciliation.
+  - [`core/market_intel.py`](core/market_intel.py) — Isolated Yahoo Finance quote/news links, SEC EDGAR links, and opt-in `yfinance` headline lookup (strictly separated from the `2026-12-04` point-in-time valuation snapshot).
   - [`core/scenario_bridge.py`](core/scenario_bridge.py) & [`core/committee_demo.py`](core/committee_demo.py) — Cross-component corporate-to-portfolio downside transmission that propagates corporate refusals as `UNAVAILABLE` instead of fabricating partial losses.
 - **Load-Bearing GenAI & Guardrails (`ai/`):**
   - [`ai/client.py`](ai/client.py) — Bounded-timeout Purdue GenAI Studio client (`20 req/min` rate limiter + Manual Protocol Mode fallback).
@@ -54,7 +55,7 @@ python -m venv .venv
 Copy-Item .env.example .env
 # Edit .env locally to populate GENAI_API_KEY=... (never commit .env)
 
-# 4. Run full automated offline test suite (43/43 tests)
+# 4. Run full automated offline test suite (46/46 tests)
 .\.venv\Scripts\python.exe run_tests.py
 
 # 5. Run deterministic engine & bridge CLI summary
@@ -71,7 +72,7 @@ Copy-Item .env.example .env
 
 ## 3. Verified Validation & Submission Documentation
 
-- **Automated Test Suite:** `43/43` passing (`run_tests.py`), including regression checks for UI percentage-point units, transaction-cost-adjusted issuer limits, and bounded AI corrective retries.
+- **Automated Test Suite:** `46/46` passing (`run_tests.py`), including regression checks for UI percentage-point units, transaction-cost-adjusted issuer limits, bounded AI corrective retries, `$250k` withdrawal / `$100k` contribution reconciliation, FCFE independent gaps, and AI-first NLP routing.
 - **Frozen Visible Outputs:** [`visible_output.json`](visible_output.json)
 - **Committee Decision Memo:** [`docs/decision-memo.md`](docs/decision-memo.md)
 - **Validation, Sensitivity & Live AI Challenge Log:** [`docs/validation-and-ai-use.md`](docs/validation-and-ai-use.md)

@@ -30,6 +30,7 @@ from ui.charts import (
     chart_stress_impacts,
     chart_weight_vs_risk_contribution,
 )
+from ui.cashflow_panel import render_cashflow_panel
 from ui.components import (
     render_ai_status_header,
     render_before_after_comparison,
@@ -49,6 +50,7 @@ WORKFLOWS = [
     "Simulate a trade",
     "Stress-test my portfolio",
     "Review investment risks and contradictions",
+    "Withdrawals & Cash Flows",
 ]
 
 
@@ -531,7 +533,7 @@ def render() -> None:
     if active_wf not in WORKFLOWS:
         active_wf = WORKFLOWS[0]
 
-    w_cols = st.columns(3)
+    w_cols = st.columns(len(WORKFLOWS))
     for col, wf in zip(w_cols, WORKFLOWS):
         with col:
             is_sel = wf == active_wf
@@ -544,5 +546,8 @@ def render() -> None:
         _render_trade_workflow(portfolio, analytics)
     elif active_wf == WORKFLOWS[1]:
         _render_stress_workflow(portfolio, analytics)
-    else:
+    elif active_wf == WORKFLOWS[2]:
         _render_critical_review_workflow(portfolio)
+    else:
+        st.markdown('<div class="pi-section-label">Portfolio-Level Withdrawals, Contributions & Sensitivity</div>', unsafe_allow_html=True)
+        render_cashflow_panel(portfolio, prefill=st.session_state.get("pending_workflow_intent"), key_prefix="dl_cf")

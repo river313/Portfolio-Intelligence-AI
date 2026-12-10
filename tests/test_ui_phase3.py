@@ -735,6 +735,98 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
         self.assertTrue(out["corrective_audit"]["attempted"])
         self.assertTrue(out["corrective_audit"]["recovered"])
 
+    def test_ai_first_nlp_routing_withdrawal_clarification_and_cashflow_validation(self) -> None:
+        from ai.portfolio_analyst import analyze_external_headline, explain_cash_flow_impact
+        from core.trade_simulator import run_withdrawal_sensitivity_table, simulate_cash_flow
+        from ui.pages import research
+
+        p = build_default_demo_portfolio()
+
+        # Ambiguous $250k withdrawal triggers clarification
+        r_w = detect_analytical_workflow_route("What happens if I withdraw $250,000?", p)
+        self.assertEqual(r_w["route"], "WITHDRAWAL_SIM")
+        self.assertTrue(r_w["cashflow_intent"]["clarification_needed"])
+        self.assertIn("funding_method", r_w["cashflow_intent"]["missing_fields"])
+        self.assertEqual(r_w["cashflow_intent"]["amount"], 250_000.0)
+
+        # Explicit proportional withdrawal clears clarification
+        r_wp = detect_analytical_workflow_route("What happens if I withdraw $250,000 proportionally?", p)
+        self.assertEqual(r_wp["route"], "WITHDRAWAL_SIM")
+        self.assertFalse(r_wp["cashflow_intent"]["clarification_needed"])
+        self.assertEqual(r_wp["cashflow_intent"]["funding_method"], "PROPORTIONAL")
+
+        # Contribution, trade, interest rate stress, combined corporate+portfolio, exec report, risk Q&A
+        self.assertEqual(detect_analytical_workflow_route("What if I add $100,000?", p)["route"], "CONTRIBUTION_SIM")
+        r_tr = detect_analytical_workflow_route("What happens if I sell $50,000 of Apple?", p)
+        self.assertEqual(r_tr["route"], "TRADE_SIMULATION")
+        self.assertEqual(r_tr["ticker"], "AAPL")
+        self.assertEqual(r_tr["trade_intent"]["amount"], 50_000.0)
+
+        r_st = detect_analytical_workflow_route("What happens if interest rates increase by 100 basis points?", p)
+        self.assertEqual(r_st["route"], "STRESS_SIM")
+        self.assertEqual(r_st["stress_intent"]["dgs10_shift_bps"], 100)
+
+        r_cp = detect_analytical_workflow_route("Analyze IREN's valuation and its impact on my portfolio.", p)
+        self.assertEqual(r_cp["route"], "CORPORATE_AND_PORTFOLIO")
+        self.assertEqual(r_cp["ticker"], "IREN")
+
+        self.assertEqual(detect_analytical_workflow_route("Why is IREN contributing so much portfolio risk?", p)["route"], "SIMPLE_QA")
+        self.assertEqual(detect_analytical_workflow_route("Generate a complete executive portfolio report.", p)["route"], "EXECUTIVE_REPORT")
+
+        # Cash-flow AI explanation validates against engine figures and rejects fabricated numbers
+        imp = simulate_cash_flow(p, "WITHDRAWAL", 250_000.0, "PROPORTIONAL")
+        sens = run_withdrawal_sensitivity_table(p, (50_000.0, 100_000.0, 250_000.0, 500_000.0), "PROPORTIONAL")
+
+        def _good_cf_transport(u, h, b, t):
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "direct_answer": f"External withdrawal of $250,000.00 reduces portfolio value to ${imp.post_analytics['total_value']:,.2f} after ${imp.transaction_cost_usd:,.2f} in transaction costs.",
+                                    "beginner_explanation": "Withdrawing money proportionally is an external cash flow, not an investment loss, so percentage weights stay unchanged.",
+                                    "cited_tickers": ["SPY", "IEF", "AAPL", "IREN", "CASH"],
+                                    "missing_calculations_or_inputs": "",
+                                }
+                            )
+                        }
+                    }
+                ]
+            }
+
+        cf_ai = explain_cash_flow_impact(p, imp, sensitivity_rows=sens, transport_fn=_good_cf_transport)
+        self.assertTrue(cf_ai["validation"].is_valid)
+
+        def _bad_hl_transport(u, h, b, t):
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "direct_answer": "IREN will hit $999.99 tomorrow.",
+                                    "beginner_explanation": "Unverified projection.",
+                                    "cited_tickers": ["IREN"],
+                                    "missing_calculations_or_inputs": "Headline-based only.",
+                                }
+                            )
+                        }
+                    }
+                ]
+            }
+
+        hl_ai = analyze_external_headline(p, "IREN", "IREN announces power expansion.", transport_fn=_bad_hl_transport)
+        self.assertFalse(hl_ai["validation"].is_valid)
+
+        # Bare-mode render of Investment Research on an ETF ("SPY") without crashing
+        fake_ss = _SessionDict()
+        with patch.object(st, "session_state", fake_ss):
+            ensure_session_state()
+            fake_ss["research_selected_ticker"] = "SPY"
+            with patch("ui.pages.research.st.selectbox", side_effect=lambda label, options, **kw: fake_ss.get(kw.get("key"), options[0])):
+                research.render()
+
 
 if __name__ == "__main__":
     unittest.main()

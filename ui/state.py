@@ -55,6 +55,12 @@ def ensure_session_state() -> None:
         st.session_state["active_portfolio"] = build_default_demo_portfolio()
     if "last_trade_impact" not in st.session_state:
         st.session_state["last_trade_impact"] = None
+    if "last_cashflow_impact" not in st.session_state:
+        st.session_state["last_cashflow_impact"] = None
+    if "last_withdrawal_sens" not in st.session_state:
+        st.session_state["last_withdrawal_sens"] = None
+    if "active_inline_workflow" not in st.session_state:
+        st.session_state["active_inline_workflow"] = None
     if "last_stress_scenario" not in st.session_state:
         st.session_state["last_stress_scenario"] = None
     if "last_stress_result" not in st.session_state:
@@ -93,6 +99,9 @@ def set_active_portfolio(new_portfolio: Portfolio, preserve_ai: bool = False) ->
     """
     st.session_state["active_portfolio"] = new_portfolio
     st.session_state["last_trade_impact"] = None
+    st.session_state["last_cashflow_impact"] = None
+    st.session_state["last_withdrawal_sens"] = None
+    st.session_state["active_inline_workflow"] = None
     st.session_state["last_stress_scenario"] = None
     st.session_state["last_stress_result"] = None
     st.session_state["pending_workflow_intent"] = None
@@ -105,6 +114,9 @@ def reset_new_ai_session() -> None:
     st.session_state["ws_question_box"] = ""
     st.session_state["pending_workflow_intent"] = None
     st.session_state["routed_trade_simulation"] = None
+    st.session_state["active_inline_workflow"] = None
+    st.session_state["last_cashflow_impact"] = None
+    st.session_state["last_withdrawal_sens"] = None
     st.session_state["guided_portfolio_active"] = False
     st.session_state["guided_scroll_to_results"] = False
     st.session_state["ai_in_flight"] = False

@@ -379,6 +379,7 @@ def analyze_portfolio(portfolio: Portfolio) -> Dict[str, Any]:
         port_vol,
         threshold=-(portfolio.constraints.downside_alert_pct / 100.0),
     )
+    downside["one_year_95_var_usd"] = round(total_val * (downside["one_year_95_var_pct"] / 100.0), 2)
 
     max_direct_issuer_pct = max((v * 100.0 for v in direct_issuer_alloc.values()), default=0.0)
     max_sector_pct = max((v * 100.0 for v in sector_alloc.values()), default=0.0)

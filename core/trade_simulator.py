@@ -369,3 +369,480 @@ def simulate_trade(
         reconciliation_ok=recon_ok,
         reconciliation_error_usd=round(recon_err, 6),
     )
+
+
+@dataclass
+class CashFlowImpact:
+    simulated_only: bool
+    flow_type: str
+    funding_method: str
+    requested_amount_usd: float
+    net_external_cash_flow_usd: float
+    cash_change_usd: float
+    gross_securities_traded_usd: float
+    transaction_cost_usd: float
+    turnover_pct: float
+    per_ticker_actions: List[Dict[str, Any]]
+    pre_portfolio: Portfolio
+    post_portfolio: Portfolio
+    pre_analytics: Dict[str, Any]
+    post_analytics: Dict[str, Any]
+    pre_mandate: Dict[str, Any]
+    post_mandate: Dict[str, Any]
+    deltas: Dict[str, Any]
+    reconciliation_ok: bool
+    reconciliation_error_usd: float
+    weights_invariant: bool
+
+
+def simulate_cash_flow(
+    portfolio: Portfolio,
+    flow_type: str,
+    amount: float,
+    funding_method: str,
+    selected_amounts: Optional[Dict[str, float]] = None,
+) -> CashFlowImpact:
+    """
+    Deterministically simulate an external WITHDRAWAL or CONTRIBUTION while strictly
+    distinguishing external cash flows from investment gains/losses and checking exact
+    post-transaction reconciliation:
+      post_total == pre_total + net_external_cash_flow - tx_cost
+    """
+    flow_u = str(flow_type or "").strip().upper()
+    method_u = str(funding_method or "").strip().upper()
+    if flow_u not in ("WITHDRAWAL", "CONTRIBUTION"):
+        raise ValueError(f"Unsupported cash flow type '{flow_type}'. Use WITHDRAWAL or CONTRIBUTION.")
+    if amount is None or float(amount) <= 0.0:
+        raise ValueError("Cash flow amount must be positive ($ > 0).")
+
+    amt = float(amount)
+    pre_an = analyze_portfolio(portfolio)
+    pre_mandate = evaluate_mandate(portfolio, pre_an)
+    prices = get_actual_unadjusted_prices(portfolio.as_of_date)
+
+    post_port = _clone_portfolio(portfolio)
+    tau = float(post_port.constraints.transaction_cost_bps) / 10000.0
+    if tau >= 1.0:
+        raise ValueError("Invalid transaction_cost_bps >= 10000.")
+
+    pre_total = float(pre_an["total_value"])
+    pre_cash = float(pre_an["cash_balance"])
+    pre_risky_map: Dict[str, float] = {
+        str(p["ticker"]).upper(): float(p["market_value"])
+        for p in pre_an.get("positions", [])
+        if str(p.get("ticker", "")).upper() != "CASH"
+    }
+    pre_risky_total = sum(pre_risky_map.values())
+
+    gross_traded = 0.0
+    tx_cost = 0.0
+    per_ticker_actions: List[Dict[str, Any]] = []
+
+    if flow_u == "WITHDRAWAL":
+        if method_u not in ("PROPORTIONAL", "CASH_FIRST", "SELECTED"):
+            raise ValueError(
+                f"Unsupported withdrawal funding method '{funding_method}'. "
+                "Use PROPORTIONAL, CASH_FIRST, or SELECTED."
+            )
+        max_withdrawable = pre_cash + pre_risky_total * (1.0 - tau)
+        if amt > max_withdrawable + 1e-6:
+            raise ValueError(
+                f"Requested withdrawal (${amt:,.2f}) exceeds maximum liquidatable value after transaction costs (${max_withdrawable:,.2f})."
+            )
+
+        if method_u == "PROPORTIONAL":
+            denom = pre_cash + pre_risky_total * (1.0 - tau)
+            scale = min(1.0, amt / denom) if denom > 0 else 0.0
+            cash_removed = scale * pre_cash
+            post_port.cash_balance = max(0.0, pre_cash - cash_removed)
+            if cash_removed > 1e-6:
+                per_ticker_actions.append(
+                    {
+                        "ticker": "CASH",
+                        "direction": "WITHDRAW",
+                        "gross_dollars": round(cash_removed, 2),
+                        "net_cash_effect": round(cash_removed, 2),
+                        "tx_cost_usd": 0.0,
+                        "shares_delta": 0.0,
+                    }
+                )
+            for h in post_port.holdings:
+                tk = str(h.ticker).upper()
+                mv_before = pre_risky_map.get(tk, 0.0)
+                if mv_before <= 0 or h.quantity <= 0:
+                    continue
+                gross_i = scale * mv_before
+                shares_sold = scale * float(h.quantity)
+                cost_i = gross_i * tau
+                h.quantity = max(0.0, float(h.quantity) - shares_sold)
+                gross_traded += gross_i
+                tx_cost += cost_i
+                per_ticker_actions.append(
+                    {
+                        "ticker": tk,
+                        "direction": "SELL",
+                        "gross_dollars": round(gross_i, 2),
+                        "net_cash_effect": round(gross_i - cost_i, 2),
+                        "tx_cost_usd": round(cost_i, 2),
+                        "shares_delta": round(-shares_sold, 4),
+                    }
+                )
+
+        elif method_u == "CASH_FIRST":
+            if amt <= pre_cash + 1e-6:
+                cash_used = min(amt, pre_cash)
+                post_port.cash_balance = max(0.0, pre_cash - cash_used)
+                per_ticker_actions.append(
+                    {
+                        "ticker": "CASH",
+                        "direction": "WITHDRAW",
+                        "gross_dollars": round(cash_used, 2),
+                        "net_cash_effect": round(cash_used, 2),
+                        "tx_cost_usd": 0.0,
+                        "shares_delta": 0.0,
+                    }
+                )
+            else:
+                cash_used = pre_cash
+                post_port.cash_balance = 0.0
+                if cash_used > 1e-6:
+                    per_ticker_actions.append(
+                        {
+                            "ticker": "CASH",
+                            "direction": "WITHDRAW",
+                            "gross_dollars": round(cash_used, 2),
+                            "net_cash_effect": round(cash_used, 2),
+                            "tx_cost_usd": 0.0,
+                            "shares_delta": 0.0,
+                        }
+                    )
+                shortfall_net = amt - cash_used
+                needed_gross = shortfall_net / (1.0 - tau)
+                r_sell = min(1.0, needed_gross / pre_risky_total) if pre_risky_total > 0 else 0.0
+                for h in post_port.holdings:
+                    tk = str(h.ticker).upper()
+                    mv_before = pre_risky_map.get(tk, 0.0)
+                    if mv_before <= 0 or h.quantity <= 0:
+                        continue
+                    gross_i = r_sell * mv_before
+                    shares_sold = r_sell * float(h.quantity)
+                    cost_i = gross_i * tau
+                    h.quantity = max(0.0, float(h.quantity) - shares_sold)
+                    gross_traded += gross_i
+                    tx_cost += cost_i
+                    per_ticker_actions.append(
+                        {
+                            "ticker": tk,
+                            "direction": "SELL",
+                            "gross_dollars": round(gross_i, 2),
+                            "net_cash_effect": round(gross_i - cost_i, 2),
+                            "tx_cost_usd": round(cost_i, 2),
+                            "shares_delta": round(-shares_sold, 4),
+                        }
+                    )
+
+        else:  # SELECTED
+            sel = {str(k).upper(): float(v) for k, v in (selected_amounts or {}).items() if float(v) != 0.0}
+            if not sel:
+                raise ValueError("SELECTED withdrawal requires per-holding net withdrawal amounts summing to the withdrawal amount.")
+            for k, v in sel.items():
+                if v < 0:
+                    raise ValueError(f"Selected withdrawal amount for {k} cannot be negative.")
+            sel_sum = sum(sel.values())
+            if abs(sel_sum - amt) > 0.05:
+                raise ValueError(
+                    f"Selected withdrawal breakdown sums to ${sel_sum:,.2f}, which does not match requested withdrawal (${amt:,.2f})."
+                )
+            for tk, net_req in sel.items():
+                if tk == "CASH":
+                    if net_req > pre_cash + 1e-4:
+                        raise ValueError(f"Insufficient CASH (${pre_cash:,.2f}) for selected withdrawal (${net_req:,.2f}).")
+                    post_port.cash_balance = max(0.0, float(post_port.cash_balance) - net_req)
+                    per_ticker_actions.append(
+                        {
+                            "ticker": "CASH",
+                            "direction": "WITHDRAW",
+                            "gross_dollars": round(net_req, 2),
+                            "net_cash_effect": round(net_req, 2),
+                            "tx_cost_usd": 0.0,
+                            "shares_delta": 0.0,
+                        }
+                    )
+                else:
+                    if tk not in prices:
+                        raise ValueError(f"Unsupported ticker '{tk}' in selected withdrawal.")
+                    h = _find_holding(post_port, tk)
+                    mv_before = pre_risky_map.get(tk, 0.0)
+                    if h is None or mv_before <= 0:
+                        raise ValueError(f"Cannot withdraw from {tk}: not held in active portfolio.")
+                    gross_i = net_req / (1.0 - tau)
+                    max_net_i = mv_before * (1.0 - tau)
+                    if net_req > max_net_i + 1e-4:
+                        raise ValueError(
+                            f"Requested net withdrawal from {tk} (${net_req:,.2f}) exceeds its net liquidatable value after fees (${max_net_i:,.2f})."
+                        )
+                    px = float(prices[tk])
+                    shares_sold = min(float(h.quantity), gross_i / px)
+                    actual_gross = shares_sold * px
+                    cost_i = actual_gross * tau
+                    h.quantity = max(0.0, float(h.quantity) - shares_sold)
+                    gross_traded += actual_gross
+                    tx_cost += cost_i
+                    per_ticker_actions.append(
+                        {
+                            "ticker": tk,
+                            "direction": "SELL",
+                            "gross_dollars": round(actual_gross, 2),
+                            "net_cash_effect": round(actual_gross - cost_i, 2),
+                            "tx_cost_usd": round(cost_i, 2),
+                            "shares_delta": round(-shares_sold, 4),
+                        }
+                    )
+
+        net_external = -amt
+
+    else:  # CONTRIBUTION
+        if method_u not in ("CASH", "PROPORTIONAL", "SELECTED"):
+            raise ValueError(
+                f"Unsupported contribution allocation method '{funding_method}'. "
+                "Use CASH, PROPORTIONAL, or SELECTED."
+            )
+
+        if method_u == "CASH":
+            post_port.cash_balance = float(post_port.cash_balance) + amt
+            per_ticker_actions.append(
+                {
+                    "ticker": "CASH",
+                    "direction": "DEPOSIT",
+                    "gross_dollars": round(amt, 2),
+                    "net_cash_effect": round(amt, 2),
+                    "tx_cost_usd": 0.0,
+                    "shares_delta": 0.0,
+                }
+            )
+        elif method_u == "PROPORTIONAL":
+            denom = pre_cash + pre_risky_total * (1.0 + tau)
+            scale = amt / denom if denom > 0 else 0.0
+            cash_added = scale * pre_cash
+            post_port.cash_balance = float(post_port.cash_balance) + cash_added
+            if cash_added > 1e-6:
+                per_ticker_actions.append(
+                    {
+                        "ticker": "CASH",
+                        "direction": "DEPOSIT",
+                        "gross_dollars": round(cash_added, 2),
+                        "net_cash_effect": round(cash_added, 2),
+                        "tx_cost_usd": 0.0,
+                        "shares_delta": 0.0,
+                    }
+                )
+            for h in post_port.holdings:
+                tk = str(h.ticker).upper()
+                mv_before = pre_risky_map.get(tk, 0.0)
+                if mv_before <= 0:
+                    continue
+                px = float(prices[tk])
+                net_buy = scale * mv_before
+                shares_added = net_buy / px
+                cost_i = net_buy * tau
+                h.quantity = float(h.quantity) + shares_added
+                gross_traded += net_buy
+                tx_cost += cost_i
+                per_ticker_actions.append(
+                    {
+                        "ticker": tk,
+                        "direction": "BUY",
+                        "gross_dollars": round(net_buy, 2),
+                        "net_cash_effect": round(-(net_buy + cost_i), 2),
+                        "tx_cost_usd": round(cost_i, 2),
+                        "shares_delta": round(shares_added, 4),
+                    }
+                )
+        else:  # SELECTED
+            sel = {str(k).upper(): float(v) for k, v in (selected_amounts or {}).items() if float(v) != 0.0}
+            if not sel:
+                raise ValueError("SELECTED contribution requires target allocation dollars summing to the contribution amount.")
+            for k, v in sel.items():
+                if v < 0:
+                    raise ValueError(f"Selected contribution allocation for {k} cannot be negative.")
+            sel_sum = sum(sel.values())
+            if abs(sel_sum - amt) > 0.05:
+                raise ValueError(
+                    f"Selected contribution breakdown sums to ${sel_sum:,.2f}, which does not match requested contribution (${amt:,.2f})."
+                )
+            for tk, budget in sel.items():
+                if tk == "CASH":
+                    post_port.cash_balance = float(post_port.cash_balance) + budget
+                    per_ticker_actions.append(
+                        {
+                            "ticker": "CASH",
+                            "direction": "DEPOSIT",
+                            "gross_dollars": round(budget, 2),
+                            "net_cash_effect": round(budget, 2),
+                            "tx_cost_usd": 0.0,
+                            "shares_delta": 0.0,
+                        }
+                    )
+                else:
+                    if tk not in prices:
+                        raise ValueError(f"Unsupported ticker '{tk}' in selected contribution.")
+                    px = float(prices[tk])
+                    net_buy = budget / (1.0 + tau)
+                    cost_i = budget - net_buy
+                    shares_added = net_buy / px
+                    h = _get_or_create_holding(post_port, tk, px)
+                    h.quantity = float(h.quantity) + shares_added
+                    gross_traded += net_buy
+                    tx_cost += cost_i
+                    per_ticker_actions.append(
+                        {
+                            "ticker": tk,
+                            "direction": "BUY",
+                            "gross_dollars": round(net_buy, 2),
+                            "net_cash_effect": round(-budget, 2),
+                            "tx_cost_usd": round(cost_i, 2),
+                            "shares_delta": round(shares_added, 4),
+                        }
+                    )
+
+        net_external = amt
+
+    _cleanup_zero_holdings(post_port)
+    post_port.cash_balance = round(float(post_port.cash_balance), 6)
+
+    # Guard against draining 100% of the portfolio to $0 where weights are undefined
+    approx_post_value = float(post_port.cash_balance) + sum(
+        float(h.quantity) * float(prices.get(str(h.ticker).upper(), 0.0)) for h in post_port.holdings
+    )
+    if approx_post_value < 1.0:
+        raise ValueError("Withdrawal leaves less than $1.00 in the portfolio; retain at least $1.00 in holdings or cash.")
+
+    post_an = analyze_portfolio(post_port)
+    turnover_pct = (gross_traded / pre_total * 100.0) if pre_total > 0 else 0.0
+    post_mandate = evaluate_mandate(post_port, post_an, turnover_pct=turnover_pct)
+
+    expected_post_total = pre_total + net_external - tx_cost
+    recon_err = abs(float(post_an["total_value"]) - expected_post_total)
+    recon_ok = recon_err < 0.05
+
+    pre_var_usd = float(pre_an["parametric_downside_risk"].get("one_year_95_var_usd") or 0.0)
+    post_var_usd = float(post_an["parametric_downside_risk"].get("one_year_95_var_usd") or 0.0)
+
+    # Check whether portfolio weights remained mathematically invariant (within 0.01%)
+    all_keys = set(pre_an.get("weights", {}).keys()) | set(post_an.get("weights", {}).keys())
+    max_w_diff = max(
+        abs(float(post_an["weights"].get(k, 0.0)) - float(pre_an["weights"].get(k, 0.0)))
+        for k in all_keys
+    ) if all_keys else 0.0
+
+    deltas = {
+        "total_value_usd": round(float(post_an["total_value"]) - pre_total, 2),
+        "cash_balance_usd": round(float(post_an["cash_balance"]) - pre_cash, 2),
+        "expected_return_pp": round(
+            float(post_an["modeled_forward"]["net_expected_return_pct"])
+            - float(pre_an["modeled_forward"]["net_expected_return_pct"]),
+            4,
+        ),
+        "expected_dollar_gain_usd": round(
+            float(post_an["modeled_forward"]["expected_annual_dollar_gain"])
+            - float(pre_an["modeled_forward"]["expected_annual_dollar_gain"]),
+            2,
+        ),
+        "volatility_pp": round(
+            float(post_an["modeled_forward"]["annualized_volatility_pct"])
+            - float(pre_an["modeled_forward"]["annualized_volatility_pct"]),
+            4,
+        ),
+        "sharpe_ratio_delta": round(
+            float(post_an["modeled_forward"]["forward_sharpe_ratio"])
+            - float(pre_an["modeled_forward"]["forward_sharpe_ratio"]),
+            4,
+        ),
+        "var_95_pp": round(
+            float(post_an["parametric_downside_risk"]["one_year_95_var_pct"])
+            - float(pre_an["parametric_downside_risk"]["one_year_95_var_pct"]),
+            2,
+        ),
+        "var_95_usd_delta": round(post_var_usd - pre_var_usd, 2),
+        "turnover_pct": round(turnover_pct, 2),
+    }
+
+    return CashFlowImpact(
+        simulated_only=True,
+        flow_type=flow_u,
+        funding_method=method_u,
+        requested_amount_usd=round(amt, 2),
+        net_external_cash_flow_usd=round(net_external, 2),
+        cash_change_usd=round(float(post_an["cash_balance"]) - pre_cash, 2),
+        gross_securities_traded_usd=round(gross_traded, 2),
+        transaction_cost_usd=round(tx_cost, 2),
+        turnover_pct=round(turnover_pct, 2),
+        per_ticker_actions=per_ticker_actions,
+        pre_portfolio=portfolio,
+        post_portfolio=post_port,
+        pre_analytics=pre_an,
+        post_analytics=post_an,
+        pre_mandate=pre_mandate,
+        post_mandate=post_mandate,
+        deltas=deltas,
+        reconciliation_ok=recon_ok,
+        reconciliation_error_usd=round(recon_err, 6),
+        weights_invariant=(max_w_diff < 1e-4),
+    )
+
+
+def run_withdrawal_sensitivity_table(
+    portfolio: Portfolio,
+    amounts: tuple[float, ...] = (50_000.0, 100_000.0, 250_000.0, 500_000.0),
+    funding_method: str = "PROPORTIONAL",
+) -> List[Dict[str, Any]]:
+    """Compare withdrawal amounts deterministically under the chosen liquidation method."""
+    rows: List[Dict[str, Any]] = []
+    for amt in amounts:
+        try:
+            imp = simulate_cash_flow(
+                portfolio=portfolio,
+                flow_type="WITHDRAWAL",
+                amount=float(amt),
+                funding_method=funding_method,
+            )
+            post_fwd = imp.post_analytics["modeled_forward"]
+            post_var = imp.post_analytics["parametric_downside_risk"]
+            rows.append(
+                {
+                    "status": "OK",
+                    "withdrawal_usd": round(float(amt), 2),
+                    "funding_method": imp.funding_method,
+                    "post_total_value_usd": float(imp.post_analytics["total_value"]),
+                    "post_cash_usd": float(imp.post_analytics["cash_balance"]),
+                    "tx_cost_usd": imp.transaction_cost_usd,
+                    "expected_net_return_pct": float(post_fwd["net_expected_return_pct"]),
+                    "expected_dollar_gain_usd": float(post_fwd["expected_annual_dollar_gain"]),
+                    "annual_volatility_pct": float(post_fwd["annualized_volatility_pct"]),
+                    "forward_sharpe_ratio": float(post_fwd["forward_sharpe_ratio"]),
+                    "var_95_pct": float(post_var["one_year_95_var_pct"]),
+                    "var_95_usd": float(post_var.get("one_year_95_var_usd") or 0.0),
+                    "mandate_status": imp.post_mandate.get("overall_verdict", "UNKNOWN"),
+                    "error": None,
+                }
+            )
+        except ValueError as exc:
+            rows.append(
+                {
+                    "status": "UNAVAILABLE",
+                    "withdrawal_usd": round(float(amt), 2),
+                    "funding_method": str(funding_method).upper(),
+                    "post_total_value_usd": None,
+                    "post_cash_usd": None,
+                    "tx_cost_usd": None,
+                    "expected_net_return_pct": None,
+                    "expected_dollar_gain_usd": None,
+                    "annual_volatility_pct": None,
+                    "forward_sharpe_ratio": None,
+                    "var_95_pct": None,
+                    "var_95_usd": None,
+                    "mandate_status": "UNAVAILABLE",
+                    "error": str(exc),
+                }
+            )
+    return rows

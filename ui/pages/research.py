@@ -11,6 +11,7 @@ from ai.corporate_analyst import (
     execute_confirmed_scenario_proposal,
     generate_corporate_research,
 )
+from ai.portfolio_analyst import analyze_external_headline
 from core.corporate_dcf import (
     COMPANY_PROFILES,
     calculate_fcfe_comparison,
@@ -21,13 +22,14 @@ from core.corporate_dcf import (
     value_company,
 )
 from core.market_data import get_actual_unadjusted_prices
+from core.market_intel import build_external_research_links, fetch_yfinance_headlines
 from core.sec_fundamentals import (
     evaluate_buffett_checks,
     evaluate_burry_checks,
     evaluate_graham_checks,
     extract_company_financials,
 )
-from core.universe import ALL_MARKET_TICKERS, UNIVERSE
+from core.universe import ALL_MARKET_TICKERS, COMMON_AS_OF_DATE, UNIVERSE
 from ui.analysis_flows import (
     render_guided_configuration_panel,
     render_progress_status_panel,
@@ -47,6 +49,111 @@ from ui.components import (
     render_safe_md,
 )
 from ui.formatting import fmt_currency, fmt_millions, fmt_pct
+from ui.state import get_active_signature
+
+
+def _render_market_intelligence(portfolio, ticker: str, mkt_price: float | None) -> None:
+    """Render external Yahoo Finance / SEC EDGAR links, optional headlines, and AI headline check."""
+    st.subheader("Market Intelligence & External Links")
+    st.caption(
+        f"Reference market price: {fmt_currency(mkt_price, 2) if mkt_price else 'N/A'} | "
+        f"Model reference date: {COMMON_AS_OF_DATE} (Point-in-Time Snapshot). "
+        "External links and headlines below are informational only and strictly excluded from deterministic 2026-12-04 PIT calculations."
+    )
+    links = build_external_research_links(ticker)
+    if links:
+        l1, l2, l3 = st.columns(3)
+        with l1:
+            if links.get("yahoo_quote"):
+                st.link_button(f"{ticker} Quote — Yahoo Finance", links["yahoo_quote"], use_container_width=True)
+        with l2:
+            if links.get("yahoo_news"):
+                st.link_button(f"Latest {ticker} News — Yahoo Finance", links["yahoo_news"], use_container_width=True)
+        with l3:
+            if links.get("sec_edgar"):
+                st.link_button(f"SEC EDGAR Filings ({ticker})", links["sec_edgar"], use_container_width=True)
+            else:
+                st.caption("SEC EDGAR issuer CIK not applicable (pooled ETF).")
+
+    h_col1, h_col2 = st.columns([1.4, 2.2])
+    with h_col1:
+        fetch_clicked = st.button(f"Fetch Recent Yahoo Headlines ({ticker})", key=f"mi_fetch_{ticker}", use_container_width=True)
+    with h_col2:
+        st.caption("Optional live headline lookup via yfinance (timestamps displayed in UTC; never alters PIT model weights).")
+
+    if fetch_clicked:
+        with st.spinner(f"Retrieving recent {ticker} headlines via yfinance..."):
+            st.session_state[f"mi_news_{ticker}"] = fetch_yfinance_headlines(ticker, max_items=5)
+
+    news_res = st.session_state.get(f"mi_news_{ticker}")
+    headline_choices = []
+    if news_res:
+        if news_res["status"] == "OK" and news_res.get("headlines"):
+            st.caption(f"Live Yahoo Finance retrieval ({news_res.get('retrieved_at', '')}):")
+            for item in news_res["headlines"]:
+                pub_str = f" — {item['publisher']} ({item['published_at']})" if item.get("published_at") else f" — {item['publisher']}"
+                st.markdown(f"- [{item['title']}]({item['url']}){pub_str}")
+                headline_choices.append(f"{item['title']} ({item['publisher']})")
+        else:
+            st.warning(
+                f"External headline feed UNAVAILABLE: {news_res.get('message', 'No recent items returned.')} "
+                "Direct Yahoo Finance Quote & News links remain available above."
+            )
+
+    with st.container(border=True):
+        st.markdown("**AI News & Disclosure Relevance Analysis (Headline-Based)**")
+        st.caption(
+            "Paste a verified news headline or corporate disclosure snippet (or pick a retrieved headline) "
+            "to evaluate qualitative impact channels on revenue, margins, CapEx, valuation, and portfolio risk."
+        )
+        default_snippet = headline_choices[0] if headline_choices else ""
+        snippet = st.text_area(
+            "Headline or Disclosure Snippet",
+            value=st.session_state.get(f"mi_snippet_{ticker}", default_snippet),
+            placeholder="e.g., 'Company announces expanded AI data-center CapEx commitment for fiscal 2027...'",
+            height=80,
+            key=f"mi_txt_{ticker}",
+        )
+        a_col1, a_col2 = st.columns([1.3, 1.3])
+        with a_col1:
+            analyze_news_btn = st.button(
+                "Analyze Relevance with AI",
+                key=f"mi_ai_btn_{ticker}",
+                use_container_width=True,
+                disabled=bool(st.session_state.get("ai_in_flight", False)) or not snippet.strip(),
+            )
+        with a_col2:
+            if st.button("Test Hypothetical Stress in Decision Lab ->", key=f"mi_to_dl_{ticker}", use_container_width=True):
+                st.session_state["dl_stress_ticker"] = ticker
+                st.session_state["decision_lab_workflow"] = "Stress-test my portfolio"
+                st.session_state["nav_section"] = "Decision Lab"
+                st.rerun()
+
+        if analyze_news_btn and snippet.strip():
+            st.session_state["ai_in_flight"] = True
+            try:
+                with st.spinner("Evaluating qualitative headline channels against PIT model..."):
+                    st.session_state["ai_results"][f"headline_intel_{ticker}"] = analyze_external_headline(
+                        portfolio=portfolio,
+                        ticker=ticker,
+                        headline_or_text=snippet.strip(),
+                        headline_meta={"source": "user_or_yfinance_headline", "pit_cutoff": COMMON_AS_OF_DATE},
+                    )
+            finally:
+                st.session_state["ai_in_flight"] = False
+
+        h_res = st.session_state.get("ai_results", {}).get(f"headline_intel_{ticker}")
+        if h_res:
+            render_ai_status_header(h_res, is_stale=(h_res.get("portfolio_signature") != get_active_signature()))
+            parsed = h_res["envelope"].parsed_json if h_res.get("envelope") else None
+            if parsed:
+                st.info("Scope Notice: Headline-based qualitative commentary only (outside 2026-12-04 PIT financial statements).")
+                render_safe_md(f"**Qualitative Channel Impact:** {parsed.get('direct_answer', '')}")
+                render_safe_md(f"**Plain-English Takeaway:** {parsed.get('beginner_explanation', '')}")
+                if parsed.get("missing_calculations_or_inputs"):
+                    st.caption(f"Assumptions Required: {parsed['missing_calculations_or_inputs']}")
+            else:
+                render_manual_protocol_fallback(h_res, f"mi_fb_{ticker}")
 
 
 def render() -> None:
@@ -56,18 +163,20 @@ def render() -> None:
     render_eyebrow_header(
         "Equity & Corporate Intelligence",
         "Investment Research",
-        "Customize corporate research scope, review intrinsic DCF valuation where supported, and connect verified 10-K risks to portfolio scenarios.",
-        badges=[("SEC EDGAR Pre-Cutoff Verified", "info")],
+        "Customize corporate research scope, review intrinsic DCF valuation where supported, inspect external market links, and connect verified 10-K risks to portfolio scenarios.",
+        badges=[(f"PIT Cutoff: {COMMON_AS_OF_DATE}", "info")],
     )
 
-    selectable = [t for t in ALL_MARKET_TICKERS if UNIVERSE[t].asset_class == "equity"]
+    selectable = list(ALL_MARKET_TICKERS)
+    if st.session_state.get("research_selected_ticker") in selectable:
+        st.session_state["res_ticker"] = st.session_state.pop("research_selected_ticker")
     if st.session_state.get("res_ticker") not in selectable:
         st.session_state["res_ticker"] = "IREN" if "IREN" in selectable else selectable[0]
 
     col_sel, col_info = st.columns([1.0, 2.4])
     with col_sel:
         ticker = st.selectbox(
-            "Select Company",
+            "Select Stock or ETF",
             options=selectable,
             format_func=lambda t: f"{t} — {UNIVERSE[t].name}",
             key="res_ticker",
@@ -145,14 +254,16 @@ def render() -> None:
                 )
             else:
                 upside_pct = ((dcf["value_per_share"] / mkt_price) - 1.0) * 100.0 if mkt_price and mkt_price > 0 else None
+                fcfe_upside_pct = ((fcfe["value_per_share"] / mkt_price) - 1.0) * 100.0 if mkt_price and mkt_price > 0 else None
                 render_kpi_row(
                     [
                         {"label": "FCFF Intrinsic Value", "value": fmt_currency(dcf["value_per_share"], 2), "sub": f"WACC {dcf['wacc']*100:.2f}% | g {dcf['terminal_growth']*100:.2f}%", "tone": "info"},
-                        {"label": "Intrinsic Gap vs. Price", "value": fmt_pct(upside_pct, signed=True), "sub": "Intrinsic gap (NOT 1-yr return)", "tone": "pass" if (upside_pct or 0) >= 0 else "fail"},
+                        {"label": "FCFF Gap vs. Price", "value": fmt_pct(upside_pct, signed=True), "sub": "FCFF intrinsic gap (NOT 1-yr return)", "tone": "pass" if (upside_pct or 0) >= 0 else "fail"},
                         {"label": "Enterprise Value", "value": fmt_millions(dcf["enterprise_value"]), "sub": f"TV Share of EV: {dcf['tv_share_ev']*100:.1f}%", "tone": "warn" if dcf["tv_dependence_flag"] else "muted"},
-                        {"label": "FCFE Reference Value", "value": fmt_currency(fcfe["value_per_share"], 2), "sub": f"Equity Value: {fmt_millions(dcf['equity_value'])}", "tone": "muted"},
+                        {"label": "FCFE Reference Value", "value": fmt_currency(fcfe["value_per_share"], 2), "sub": f"FCFE gap: {fmt_pct(fcfe_upside_pct, signed=True)} | Equity: {fmt_millions(fcfe['equity_value'])}", "tone": "muted"},
                     ]
                 )
+                st.caption(f"Model reference date: {COMMON_AS_OF_DATE}. FCFF gap and FCFE gap reflect distinct valuation methodologies.")
                 if dcf["tv_dependence_flag"]:
                     st.warning(dcf["tv_dependence_note"])
                 if val_res.refusal_reason:
@@ -170,6 +281,9 @@ def render() -> None:
                         st.plotly_chart(chart_sensitivity_tornado(sens), use_container_width=True)
 
     # --- 2. AI Corporate Disclosure Analyst & Confirmed Scenario Bridge ---
+    st.divider()
+    _render_market_intelligence(portfolio, ticker, mkt_price)
+
     st.divider()
     st.subheader(f"AI Corporate Disclosure Analyst ({ticker})")
     if not caps.ai_disclosure_review:
@@ -306,7 +420,7 @@ def render() -> None:
     # --- 3. Audited SEC 10-K History & Value Screens (Expandable) ---
     if "Company financial performance" in selected_corp_areas:
         with st.expander(f"Audited SEC EDGAR 10-K Financials & Value Screens ({ticker})", expanded=False):
-            if not caps.legend_screening:
+            if not caps.legend_screening or not meta.cik:
                 st.info(caps.limitation_note or "Pooled securities do not report single-issuer 10-K filings.")
             else:
                 fin = extract_company_financials(ticker, market_price=mkt_price)

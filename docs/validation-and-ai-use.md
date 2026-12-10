@@ -81,7 +81,7 @@ Full verbatim prediction and post-run reconciliation are preserved in [`docs/loc
 - **Actual Deterministic Outcome:**
   - `IREN` 3-statement model balanced cleanly (`gap <= 1.82e-12M`), **but** cumulative CapEx (`$6,930.00M`) and FY27–28E EBIT losses drained FY2031E cash to **`$282.66M` (`< $500.00M` floor)**, raising `MODEL REFUSAL (IREN): Cash $282.66M < min floor $500.00M in FY2031E.`
   - Cross-component bridge propagated `portfolio_scenario_status = "UNAVAILABLE"`, `portfolio_dollar_impact = null`, `portfolio_pct_impact = null`, and `O3_SCENARIO_LOSS = "UNAVAILABLE"`, leaving `PI-DEMO-01` **`NON-COMPLIANT`** (`AAPL 10.00% > 8.00%`).
-- **Key Lesson:** Elliot's AI-off expectation that `IREN` would fall below `$8.26` was directionally sound (**Partially Correct**), while the severity of combined CapEx/margin/growth compression breached the `$500M` cash covenant entirely (`UNAVAILABLE` portfolio loss rather than a smooth `<10%` loss), strongly validating his cautious **wait/defer** committee stance.
+- **Key Lesson:** Elliot's AI-off prediction correctly anticipated directional cash-flow pressure under stress and recommended a cautious **wait/defer** posture, while the quantitative company/portfolio figures were **Not Evaluable** due to the deterministic `$500.0M` cash-floor refusal (`UNAVAILABLE` portfolio loss rather than a smooth `<10%` drawdown), strongly validating the system's fail-closed design.
 
 ---
 
@@ -135,3 +135,28 @@ Before final submission, an independent mathematical, UI, live-AI, and documenta
    - *Fix & Verification:* Routed Features 3, 4, and 5 through `run_with_bounded_correction()` without weakening validation; post-fix live retest on `gpt-oss:120b` passed `LIVE_API` + `VALID` (`8.905s`).
 4. **Submission Manifest GitHub Link Format (`project-submission-manifest.csv`):**
    - Updated every repository artifact's `location_or_url` from a local relative path to a full permanent GitHub URL (`https://github.com/river313/Portfolio-Intelligence-AI/...`) per the official capstone instructions, keeping Videos 1–3 and Transcripts 1–3 marked `Pending`.
+   - Trade simulation audit test scope clarification: verified `9` independent trade scenarios (`4` valid trades + `5` invalid boundary refusals).
+
+---
+
+## 8. Final AI-First UX Upgrade, Cash-Flow Sensitivity & Market Intelligence (`2026-12-10`)
+
+Implemented and independently verified before capstone video recording while preserving `docs/locked-changed-input-record.md` and `2026-12-04` point-in-time calculations:
+
+1. **AI-First Workspace & Bounded Intent Router (`ai/workflow_router.py`, `ui/pages/ai_workspace.py`):**
+   - Added conversational NL routing and inline confirmation cards for `WITHDRAWAL_SIM`, `CONTRIBUTION_SIM`, `TRADE_SIMULATION`, `STRESS_SIM`, `CORPORATE_AND_PORTFOLIO`, `EXECUTIVE_REPORT`, `COMPREHENSIVE_PORTFOLIO`, and `SIMPLE_QA`.
+   - Verified ambiguous prompts (e.g., `"What happens if I withdraw $250,000?"`) request funding clarification rather than guessing.
+2. **External Cash-Flow & Withdrawal Sensitivity Engine (`core/trade_simulator.py`, `ui/cashflow_panel.py`):**
+   - Verified `$250,000` `WITHDRAWAL` reconciliation on `PI-DEMO-01`:
+     - `PROPORTIONAL`: post-value `$749,774.80`, tx cost `$225.20`, cash `$74,977.48`, expected net return `8.50%`, annual dollar gain `$63,745.23`, volatility `15.03%`, 95% VaR `$121,613.47` (`weights_invariant=True`, exact reconciliation error `< $0.01`).
+     - `CASH_FIRST`: post-value `$749,849.85`, tx cost `$150.15`, cash `$0.00`, expected net return `9.03%`, annual dollar gain `$67,685.75`, volatility `16.70%`, 95% VaR `$138,272.31`, intensifying `M6` `AAPL` breach from `10.00%` to `11.11%`.
+     - `SELECTED` (`$100k CASH + $150k SPY`): post-value `$749,849.85`, tx cost `$150.15`, cash `$0.00`, expected net return `8.95%`, annual gain `$67,146.82`, volatility `17.20%`, 95% VaR `$145,020.96`.
+   - Verified `$100,000` `CONTRIBUTION` (`CASH` -> `$1,100,000.00` value, `8.07%` net return, `13.66%` vol; `PROPORTIONAL` -> `$1,099,910.08`, `$89.92` tx fee, `8.50%` net return) and multi-tier sensitivity (`$50k–$500k`).
+3. **Brokerage `My Portfolio`, Independent FCFE Gap & Isolated Market Intelligence (`ui/pages/portfolio.py`, `ui/pages/research.py`, `core/market_intel.py`):**
+   - Upgraded `My Portfolio` hero summary, donut + risk-vs-weight charts, before/after simulation comparison, and Beginner/Professional AI mode.
+   - Separated FCFE intrinsic gap (`fcfe_upside_downside_pct`: `IREN -136.67%` on `-$5.31/sh`, `AAPL -51.51%` on `$167.72/sh`) from FCFF gap (`IREN -42.96%`, `AAPL -47.59%`).
+   - Added isolated Yahoo Finance quote/news links, SEC EDGAR links, optional `yfinance` headline check (graceful `UNAVAILABLE` fallback when offline), and `analyze_external_headline`.
+4. **Post-Upgrade Live AI & Automated Verification (`2026-12-10`):**
+   - Full offline suite: `46/46` passing (`run_tests.py`).
+   - Live Purdue `gpt-oss:120b`: `explain_cash_flow_impact` (`7.988s`, `VALID`), `answer_portfolio_question` (`5.983s`, `VALID`), and `analyze_external_headline` (`5.918s`, `VALID`) all succeeded cleanly without errors.
+   - Interactive `AppTest`: verified initial landing, `$250k` clarification, proportional/cash-first recalculations, and error-free navigation across all `5+2` sections (`My Portfolio`, `Investment Research` on `AAPL`/`SPY`, `Decision Lab` `Withdrawals & Cash Flows`, `Reports`, `Methodology & Validation`, `Settings`).
