@@ -44,7 +44,7 @@ from ui.cache import (
     cached_value_company,
     make_ai_cache_key,
 )
-from ui.formatting import build_executive_report_pdf, fmt_currency, fmt_pct, fmt_pp
+from ui.formatting import build_executive_report_pdf, build_report_holdings_rows, fmt_currency, fmt_pct, fmt_pp
 
 ProgressFn = Optional[Callable[[int, str], None]]
 
@@ -260,7 +260,7 @@ def run_conversational_turn(
             lambda: explain_cash_flow_impact(portfolio, imp, sensitivity_rows=sens_rows),
             include_ai=include_ai,
         )
-        ai_prose = _extract_ai_text(ai_res, ("direct_answer", "beginner_explanation"))
+        ai_prose = _extract_ai_text(ai_res, ("beginner_explanation",))
 
         flow_word = "withdrawal" if flow_type == "WITHDRAWAL" else "contribution"
         direct_ans = (
@@ -278,6 +278,7 @@ def run_conversational_turn(
             f"with annualized volatility at **{post_fwd['annualized_volatility_pct']:.2f}%**."
         )
 
+        m6_post = next((r for r in imp.post_mandate.get("rules", []) if r.get("rule_id") == "M6_DIRECT_ISSUER_CAP"), {})
         if imp.weights_invariant and flow_type == "WITHDRAWAL":
             det_interp = (
                 f"Because {method.lower()} liquidation trims cash and all holdings in exact proportion, percentage portfolio weights, "
@@ -286,21 +287,62 @@ def run_conversational_turn(
                 f"expected annual dollar gain scales down to {fmt_currency(post_fwd['expected_annual_dollar_gain'], 2)} and 95% dollar VaR falls to "
                 f"{fmt_currency(post_var.get('one_year_95_var_usd'), 2)}."
             )
+            implications = [
+                f"Proportional liquidation keeps portfolio asset weights balanced and retains {fmt_currency(imp.post_analytics['cash_balance'], 2)} in cash.",
+                "Confirm explicitly below only if you want to apply this hypothetical withdrawal to your active portfolio.",
+            ]
         elif method == "CASH_FIRST" and flow_type == "WITHDRAWAL":
-            m6_post = next((r for r in imp.post_mandate.get("rules", []) if r.get("rule_id") == "M6_DIRECT_ISSUER_CAP"), {})
             det_interp = (
                 f"Using all {fmt_currency(imp.pre_analytics['cash_balance'], 0)} in cash first eliminates zero-volatility cash and reduces holdings proportionally to cover the shortfall. "
                 f"Consequently, equity exposure concentrates: expected net return rises {fmt_pp(d['expected_return_pp'])} (to {post_fwd['net_expected_return_pct']:.2f}%), "
                 f"annualized volatility rises {fmt_pp(d['volatility_pp'])} (to {post_fwd['annualized_volatility_pct']:.2f}%), and AAPL's issuer breach widens to {m6_post.get('actual', 'N/A')}."
             )
+            implications = [
+                f"Cash-first funding exhausts existing cash ($0.00 remaining) and concentrates risky holdings, widening policy issuer limits ({m6_post.get('actual', 'N/A')}).",
+                "Confirm explicitly below only if you want to apply this hypothetical withdrawal to your active portfolio.",
+            ]
+        elif flow_type == "CONTRIBUTION" and method == "CASH":
+            post_w_map = {k: float(v) * 100.0 for k, v in imp.post_analytics.get("weights", {}).items()}
+            aapl_post_w = post_w_map.get("AAPL", 0.0)
+            aapl_pos = next((x for x in imp.post_analytics.get("positions", []) if x["ticker"] == "AAPL"), None)
+            aapl_excess = max(0.0, float(aapl_pos["market_value"]) - 0.08 * float(imp.post_analytics["total_value"])) if aapl_pos else 0.0
+            det_interp = (
+                f"Adding {fmt_currency(amount, 0)} directly to cash lifts your cash cushion to {fmt_currency(imp.post_analytics['cash_balance'], 2)} "
+                f"({imp.post_analytics['cash_weight_pct']:.2f}% weight) with $0.00 transaction costs. Higher cash dilutes risky asset weights: expected net return shifts "
+                f"{fmt_pp(d['expected_return_pp'])} to {post_fwd['net_expected_return_pct']:.2f}% ({fmt_currency(post_fwd['expected_annual_dollar_gain'], 2)}/yr modeled), "
+                f"annualized volatility falls {abs(d['volatility_pp']):.2f} pp to {post_fwd['annualized_volatility_pct']:.2f}%, and AAPL dilutes from 10.00% to {aapl_post_w:.2f}% "
+                f"({fmt_currency(aapl_excess, 2)} above the 8.00% direct issuer limit)."
+            )
+            implications = [
+                f"Holding the {fmt_currency(amount, 0)} contribution in cash expands liquidity to {fmt_currency(imp.post_analytics['cash_balance'], 2)} and reduces portfolio volatility to {post_fwd['annualized_volatility_pct']:.2f}%.",
+                f"Although Apple dilutes to {aapl_post_w:.2f}% ({fmt_currency(aapl_excess, 2)} above the 8.00% limit), the portfolio remains non-compliant until a fee-adjusted corrective trim or capital redeployment is simulated and confirmed.",
+                "Confirm explicitly below only if you want to apply this hypothetical contribution to your active portfolio.",
+            ]
+        elif flow_type == "CONTRIBUTION":
+            det_interp = (
+                f"Allocating {fmt_currency(amount, 0)} via {method.replace('_', ' ').title()} scales portfolio capital to {fmt_currency(imp.post_analytics['total_value'], 2)} "
+                f"with {fmt_currency(imp.transaction_cost_usd, 2)} in transaction costs. Modeled net return shifts {fmt_pp(d['expected_return_pp'])} to {post_fwd['net_expected_return_pct']:.2f}% "
+                f"({fmt_currency(post_fwd['expected_annual_dollar_gain'], 2)}/yr), volatility moves {fmt_pp(d['volatility_pp'])} to {post_fwd['annualized_volatility_pct']:.2f}%, "
+                f"and mandate status is {imp.post_mandate['overall_verdict']}."
+            )
+            implications = [
+                f"Under {method.replace('_', ' ').lower()} allocation, post-contribution cash stands at {fmt_currency(imp.post_analytics['cash_balance'], 2)} and mandate verdict is {imp.post_mandate['overall_verdict']}.",
+                "Confirm explicitly below only if you want to apply this hypothetical contribution to your active portfolio.",
+            ]
         else:
             det_interp = (
-                f"Expected annual net return shifted {fmt_pp(d['expected_return_pp'])} to {post_fwd['net_expected_return_pct']:.2f}% "
-                f"({fmt_currency(post_fwd['expected_annual_dollar_gain'], 2)}/yr modeled gain), while volatility moved {fmt_pp(d['volatility_pp'])} to {post_fwd['annualized_volatility_pct']:.2f}%."
+                f"Selected liquidation raises {fmt_currency(amount, 0)} while leaving {fmt_currency(imp.post_analytics['cash_balance'], 2)} in cash. "
+                f"Expected net return shifts {fmt_pp(d['expected_return_pp'])} to {post_fwd['net_expected_return_pct']:.2f}% "
+                f"({fmt_currency(post_fwd['expected_annual_dollar_gain'], 2)}/yr modeled), and volatility moves {fmt_pp(d['volatility_pp'])} to {post_fwd['annualized_volatility_pct']:.2f}%."
             )
+            implications = [
+                f"Selective liquidation shifts remaining weights ({imp.post_mandate['overall_verdict']}); review updated single-issuer weights and cash floor before applying.",
+                "Confirm explicitly below only if you want to apply this hypothetical withdrawal to your active portfolio.",
+            ]
 
+        ba_title = "Before vs. After Contribution" if flow_type == "CONTRIBUTION" else "Before vs. After Withdrawal"
         charts: List[tuple[str, Any]] = [
-            ("before_after_weights", {"pre": imp.pre_analytics, "post": imp.post_analytics}),
+            ("before_after_weights", {"pre": imp.pre_analytics, "post": imp.post_analytics, "title": ba_title}),
         ]
         if sens_rows:
             charts.append(("withdrawal_sensitivity", sens_rows))
@@ -347,10 +389,7 @@ def run_conversational_turn(
                 "charts": charts,
                 "interpretation": ai_prose or det_interp,
                 "risks_and_restrictions": _visible_risks_from_mandate(imp.post_analytics, imp.post_mandate),
-                "decision_implications": [
-                    f"Funding method choice matters: Proportional preserves weights and policy ratios cleanly, whereas Cash-First exhausts liquidity ({fmt_currency(imp.post_analytics['cash_balance'], 2)} left) and alters portfolio volatility.",
-                    "Confirm explicitly below only if you want to apply this hypothetical cash flow to your active portfolio.",
-                ],
+                "decision_implications": implications,
                 "evidence": {
                     "cutoff": portfolio.as_of_date,
                     "portfolio_id": portfolio.portfolio_id,
@@ -448,7 +487,7 @@ def run_conversational_turn(
                     {"Metric": "1-Yr 95% Parametric VaR ($)", "Before": fmt_currency(w_prop.pre_analytics["parametric_downside_risk"].get("one_year_95_var_usd"), 2), "Proportional": fmt_currency(p_var.get("one_year_95_var_usd"), 2), "Cash-First": fmt_currency(c_var.get("one_year_95_var_usd"), 2)},
                     {"Metric": "AAPL Direct Issuer Weight", "Before": "10.00%", "Proportional": str(m6_p.get("actual")), "Cash-First": str(m6_c.get("actual"))},
                 ],
-                "charts": [("before_after_weights", {"pre": w_prop.pre_analytics, "post": w_cf.post_analytics}), ("withdrawal_sensitivity", sens_prop)],
+                "charts": [("before_after_weights", {"pre": w_prop.pre_analytics, "post": w_cf.post_analytics, "title": "Before vs. After Withdrawal (Cash-First)"}), ("withdrawal_sensitivity", sens_prop)],
                 "interpretation": det_interp,
                 "risks_and_restrictions": _visible_risks_from_mandate(w_cf.post_analytics, w_cf.post_mandate),
                 "decision_implications": [
@@ -604,7 +643,7 @@ def run_conversational_turn(
                     {"Metric": "Annualized Volatility (%)", "Before": fmt_pct(pre_f["annualized_volatility_pct"]), "After": fmt_pct(post_f["annualized_volatility_pct"]), "Change": fmt_pp(dl["volatility_pp"])},
                     {"Metric": "Forward Sharpe Ratio", "Before": f"{pre_f['forward_sharpe_ratio']:.3f}", "After": f"{post_f['forward_sharpe_ratio']:.3f}", "Change": f"{dl['forward_sharpe_delta']:+.3f}"},
                 ],
-                "charts": [("before_after_weights", {"pre": impact.pre_analytics, "post": impact.post_analytics})],
+                "charts": [("before_after_weights", {"pre": impact.pre_analytics, "post": impact.post_analytics, "title": "Before vs. After Trade"})],
                 "interpretation": ai_prose or det_interp,
                 "risks_and_restrictions": _visible_risks_from_mandate(impact.post_analytics, impact.post_mandate),
                 "decision_implications": [
@@ -953,15 +992,20 @@ def run_conversational_turn(
             )
             summary_txt = f"Deterministic committee summary for {portfolio.name} ({fmt_currency(analytics['total_value'], 0)}, {fwd['net_expected_return_pct']:.2f}% expected net return, {mandate['overall_verdict']})."
             posture_txt = "Committee Action: WAIT/DEFER pending AAPL issuer remediation & IREN stress review."
+        ai_status_rep = _ai_status_meta(ai_res, was_cached, "Offline / Key Missing — Deterministic Executive Summary Used")
+        holdings_rows = build_report_holdings_rows(analytics, UNIVERSE)
         pdf_bytes = build_executive_report_pdf(
-            title=f"{portfolio.name} — Executive Portfolio Report",
-            subtitle=f"Dumont AI Advisor • Portfolio Intelligence AI ({portfolio.portfolio_id})",
-            meta_lines=[f"Point-in-Time Cutoff: {portfolio.as_of_date}", f"Mandate Preset: {portfolio.constraints.preset_name}"],
+            title=f"Executive Portfolio Report -- {portfolio.name}",
+            subtitle=f"Dumont AI Advisor | Portfolio Intelligence AI | Point-in-Time Data Cutoff: {portfolio.as_of_date}",
+            meta_lines=[
+                f"AI Execution Route: {ai_status_rep['mode']} ({ai_status_rep['model']}) | Validation Status: {'VALID' if ai_status_rep['valid'] else 'FALLBACK'}",
+                f"Mandate Policy Preset: {portfolio.constraints.preset_name}",
+            ],
             beginner_summary=summary_txt,
             markdown_body=md_txt,
-            action_assessment=(parsed or {}).get("investment_action_assessment", "WAIT/DEFER"),
-            readiness_assessment=(parsed or {}).get("system_readiness_assessment", "REVISE"),
-            readiness_rationale=(parsed or {}).get("system_readiness_rationale", "Deterministic engines verified; human committee sign-off & video deliverables pending."),
+            action_assessment=(parsed or {}).get("investment_action_assessment", "WAIT / DO NOT APPROVE until AAPL concentration is resolved via a fee-adjusted simulated trade."),
+            readiness_assessment=(parsed or {}).get("system_readiness_assessment", "APPROVE"),
+            readiness_rationale=(parsed or {}).get("system_readiness_rationale", "Deterministic engines and compliance guardrails properly detected portfolio breaches and blocked unsimulated recommendations."),
             summary_metrics=[
                 ("Portfolio Value", fmt_currency(analytics["total_value"], 2)),
                 ("Expected Net Return", fmt_pct(fwd["net_expected_return_pct"])),
@@ -970,6 +1014,7 @@ def run_conversational_turn(
                 ("Policy Verdict", mandate["overall_verdict"]),
             ],
             mandate_rows=mandate.get("rules", []),
+            holdings_rows=holdings_rows,
         )
         _emit(progress_callback, 100, "Analysis complete")
         return {

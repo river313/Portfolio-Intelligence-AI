@@ -178,3 +178,23 @@ Rollback checkpoint tag `pre-dumont-upgrade-13af63a` was preserved prior to upgr
 3. **Genuine Cold-Start Finding (`no .env`, `no data/cache/`):**
    - On an isolated clean copy without gitignored local Yahoo Finance CSVs (`data/cache/`), `PI-DEMO-01` `$250k` proportional withdrawal reconciles identically to `2` decimal places for post-value (`$749,774.80`), transaction cost (`$225.20`), net return (`8.50%`), and volatility (`15.03%`), while annualized expected dollar gain reads **`$63,744.53`** (vs. **`$63,745.23`** with full float64 local CSVs, `$0.70` / `0.0011%` difference from 4-decimal CAPM beta rounding in `price_methodology_audit.json`).
    - Rubric Evidence Matrix added at [`docs/rubric-evidence-matrix.md`](rubric-evidence-matrix.md).
+
+
+---
+
+## 10. Manual Walkthrough AI Contradiction & PDF Quality Corrections (`2026-12-10`)
+
+During Elliot Rivera's personal browser walkthrough of Dumont AI Advisor and the Executive Portfolio Report PDF, genuine interpretation and formatting defects were surfaced and resolved without modifying the locked `2026-12-04` dataset, financial formulas, or `docs/locked-changed-input-record.md`:
+
+1. **Cash-Flow AI Interpretation Contradictions (`ai/portfolio_analyst.py`, `ai/output_validator.py`, `ai/orchestrator.py`):**
+   - *Observed Defect:* Asking `"What if I add $100,000? (Hold in Cash)"` produced correct deterministic math (`$1,100,000` value, `$200,000` cash, `8.07%` net return, `$88,799.17/yr`, `13.66%` vol, Apple diluted to `9.09%`, `$12,000` excess above `8.00%`), yet the LLM narrative claimed Apple stayed at `10%` and `Decision Implications` reused withdrawal wording (`"cash-first exhausts liquidity"`).
+   - *Fix & Guardrails:* Passed explicit pre- vs. post-simulation weight maps, post-simulation mandate rules, and `$12,000.00` diluted excess into `explain_cash_flow_impact()`; updated `validate_ai_response("ask_portfolio", ...)` to fail when a `CONTRIBUTION` narrative cites withdrawal/liquidation phrases or pre-simulation stale weights (`remains/stays at 10%`); eliminated duplicate Section D narrative extraction and separated per-operation chart headers (`Before vs. After Contribution`, `Before vs. After Withdrawal`, `Before vs. After Trade`) plus operation-specific `decision_implications`.
+   - *Live Verification (`gpt-oss:120b`):* Re-running `"What if I add $100,000? (Hold in Cash)"` returned `LIVE_API` + `VALID` (`5.507s`, `errors=[]`), citing `AAPL 9.09% > 8.0%`, `CASH 18.18% ($200,000.00)`, and zero withdrawal/liquidity contradictions.
+
+2. **Executive Report Unsimulated Remediation & Governance Separation (`ai/prompts.py`, `ai/output_validator.py`, `ui/pages/reports.py`):**
+   - *Observed Defect:* Live AI report output recommended selling an exact unsimulated `$20,000` of AAPL (which fails `8.0002% > 8.00%` after fees and denominator shrinkage) and mixed portfolio compliance failure with analytical system readiness.
+   - *Fix & Live Proof:* Strengthened `executive_report_prompts` and `validate_ai_response("executive_report", ...)` to reject exact unsimulated `"sell $20,000"` remediation advice when `trade_impact is None` and enforce separation of `(1) Portfolio Investment Readiness & Compliance` (`WAIT / DO NOT APPROVE`) from `(2) Analytical System Readiness` (`APPROVE`). During live verification on Purdue `gpt-oss:120b`, Attempt 1 was genuinely `REJECTED` by the validator (`"Unsimulated remediation recommendation: report advised selling exact $20,000 AAPL without accounting for transaction costs..."`), triggering the bounded retry that recovered cleanly (`Attempt 2 -> LIVE_API + VALID`, `errs=[]`).
+
+3. **PDF Export Reconciliation, Charts & Typography (`ui/formatting.py`, `ui/pages/reports.py`):**
+   - Fixed WinAnsi glyph substitutions (`—`, `–`, `→`, `≥` normalized cleanly with zero `\ufffd`/`\u25a0` tofu characters), translated internal developer codes (`M6_DIRECT_ISSUER_CAP` etc.) to plain English, added `CASH` (`10.00%`) and `Total Portfolio (Reconciled)` (`100.00%`) rows via `build_report_holdings_rows()`, embedded pure-ReportLab vector Allocation Donut and Weight-vs-Risk charts, tightened table column sizing/spacing, and verified `4`-page live PDF output (`14,307` bytes) visually and via `pypdf`.
+   - Added targeted regression tests in `tests/test_dumont_advisor.py` verifying `$100k` contribution math/copy, mocked validator rejection of contradictory `$100k`/`$20,000` outputs, and extracted `pypdf` PDF reconciliation (`52/52` automated suite tests passing after final edits).

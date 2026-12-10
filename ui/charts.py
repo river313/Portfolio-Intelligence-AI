@@ -285,22 +285,28 @@ def chart_sensitivity_tornado(sens: Dict[str, Any]) -> go.Figure:
     return _apply_layout(fig, f"{sens.get('ticker', '')} One-Factor Valuation Sensitivity", height=330)
 
 
-def chart_before_after_weights(pre_analytics: Dict[str, Any], post_analytics: Dict[str, Any]) -> go.Figure:
-    """Grouped bar chart comparing Pre-Trade vs Post-Trade weights (%)."""
+def chart_before_after_weights(
+    pre_analytics: Dict[str, Any],
+    post_analytics: Dict[str, Any],
+    title: str = "Portfolio Weights: Before vs. After Trade",
+) -> go.Figure:
+    """Grouped bar chart comparing Pre vs Post portfolio weights (%)."""
     pre_w = pre_analytics.get("weights", {})
     post_w = post_analytics.get("weights", {})
     tickers = sorted(set(pre_w.keys()) | set(post_w.keys()), key=lambda t: post_w.get(t, 0.0), reverse=True)
     tickers = [t for t in tickers if pre_w.get(t, 0.0) > 1e-6 or post_w.get(t, 0.0) > 1e-6]
 
+    pre_lbl = "Before (%)" if "Trade" not in title else "Pre-Trade (%)"
+    post_lbl = "After (%)" if "Trade" not in title else "Post-Trade (%)"
     fig = go.Figure(
         data=[
-            go.Bar(name="Pre-Trade (%)", x=tickers, y=[round(pre_w.get(t, 0.0) * 100.0, 2) for t in tickers], marker_color=COLORS["text_secondary"]),
-            go.Bar(name="Post-Trade (%)", x=tickers, y=[round(post_w.get(t, 0.0) * 100.0, 2) for t in tickers], marker_color=COLORS["accent"]),
+            go.Bar(name=pre_lbl, x=tickers, y=[round(pre_w.get(t, 0.0) * 100.0, 2) for t in tickers], marker_color=COLORS["text_secondary"]),
+            go.Bar(name=post_lbl, x=tickers, y=[round(post_w.get(t, 0.0) * 100.0, 2) for t in tickers], marker_color=COLORS["accent"]),
         ]
     )
     fig.update_layout(barmode="group")
     fig.update_yaxes(title="Portfolio Weight (%)")
-    return _apply_layout(fig, "Portfolio Weights: Before vs. After Trade", height=330)
+    return _apply_layout(fig, title, height=330)
 
 
 def chart_stress_impacts(stress_result: Dict[str, Any]) -> go.Figure:

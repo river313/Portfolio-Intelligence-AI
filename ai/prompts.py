@@ -124,12 +124,17 @@ Required JSON keys:
 def executive_report_prompts(bundle_context: Dict[str, Any]) -> Tuple[str, str]:
     sys_prompt = f"""You are drafting an institutional FIN 439 Capstone Executive Portfolio Report covering ONLY analyses actually performed in the supplied JSON bundle.
 {COMMON_GUARDRAILS}
-If `trade_impact` or `stress_result` is null, explicitly note `"Not yet simulated"` in that section—do NOT fabricate results.
-Include TWO separate assessments clearly framed as AI-assisted considerations requiring Elliot's independent judgment.
+CRITICAL REMEDIATION & GOVERNANCE RULES:
+- If `trade_impact` is null, explicitly note `"Not yet simulated"` in Section 6—do NOT fabricate results and do NOT recommend an exact dollar corrective trade size (such as saying "sell $20,000 of AAPL"). Because transaction costs reduce total portfolio value simultaneously, any exact remediation trade (like trimming AAPL below the 8.00% limit) MUST explicitly state that a fee-adjusted corrective trade above the pre-fee excess must be simulated before approval.
+- NEVER recommend unsupported securities or asset classes outside the active portfolio and supported universe.
+- Strictly separate TWO distinct assessments:
+  1. `investment_action_assessment`: evaluates the portfolio itself (WAIT / DO NOT APPROVE while mandatory issuer restrictions fail).
+  2. `system_readiness_assessment` & `system_readiness_rationale`: evaluate the analytical software system. A `NON-COMPLIANT` portfolio verdict does NOT mean the system is broken—correctly catching a compliance breach and blocking unsimulated trades is evidence that the system works as designed.
+- Keep all final portfolio and system governance decisions subject to Elliot's explicit human judgment.
 Required JSON keys:
 - "beginner_executive_summary": string
 - "report_markdown": string (must include all 12 numbered sections: 1. Executive Overview, 2. Portfolio Composition and Diversification, 3. Expected Financial Performance, 4. Risk Assessment, 5. Corporate Valuation Concerns, 6. Trade Analysis, 7. Stress-Test Findings, 8. Investment Mandate Compliance, 9. Potential Portfolio Improvements and Trade-offs, 10. Conditional Investment Recommendation for Human Review, 11. System Limitations and Missing Information, 12. Conditions That Could Reverse the Recommendation)
-- "investment_action_assessment": string (conditional action assessment)
+- "investment_action_assessment": string (conditional action assessment subject to Elliot's review)
 - "system_readiness_assessment": "APPROVE" | "REVISE" | "DEFER" | "REJECT"
 - "system_readiness_rationale": string"""
     compact = {k: v for k, v in bundle_context.items() if k != "numeric_allowlist"}

@@ -195,6 +195,23 @@ def explain_cash_flow_impact(
     post_fwd = impact.post_analytics["modeled_forward"]
     pre_var = impact.pre_analytics["parametric_downside_risk"]
     post_var = impact.post_analytics["parametric_downside_risk"]
+    post_weights_pct = {k: round(float(v) * 100.0, 2) for k, v in impact.post_analytics.get("weights", {}).items()}
+    post_positions_detail = []
+    max_cap_pct = float(portfolio.constraints.max_single_issuer_pct)
+    post_tot = float(impact.post_analytics["total_value"])
+    for pos in impact.post_analytics.get("positions", []):
+        w_pct = float(pos["weight_pct"])
+        mv = float(pos["market_value"])
+        excess_usd = max(0.0, mv - (max_cap_pct / 100.0) * post_tot) if not pos.get("exempt_from_issuer_limit") else 0.0
+        post_positions_detail.append(
+            {
+                "ticker": pos["ticker"],
+                "market_value_usd": round(mv, 2),
+                "post_weight_pct": round(w_pct, 2),
+                "excess_above_issuer_cap_usd": round(excess_usd, 2),
+            }
+        )
+
     extra = {
         "cash_flow_simulation": {
             "flow_type": impact.flow_type,
@@ -206,6 +223,9 @@ def explain_cash_flow_impact(
             "transaction_cost_usd": impact.transaction_cost_usd,
             "turnover_pct": impact.turnover_pct,
             "weights_invariant": impact.weights_invariant,
+            "pre_weights_pct": {k: round(float(v) * 100.0, 2) for k, v in impact.pre_analytics.get("weights", {}).items()},
+            "post_weights_pct": post_weights_pct,
+            "post_holdings_detail": post_positions_detail,
             "pre_metrics": {
                 "total_value": impact.pre_analytics["total_value"],
                 "cash_balance": impact.pre_analytics["cash_balance"],
@@ -232,24 +252,40 @@ def explain_cash_flow_impact(
             "per_ticker_actions": impact.per_ticker_actions,
             "pre_mandate_compliant": impact.pre_mandate.get("mandatory_compliant"),
             "post_mandate_compliant": impact.post_mandate.get("mandatory_compliant"),
+            "post_mandate_verdict": impact.post_mandate.get("overall_verdict"),
             "post_mandate_breaches": impact.post_mandate.get("mandatory_failures", []),
+            "post_mandate_rules": [
+                {
+                    "rule": r.get("name"),
+                    "actual": r.get("actual"),
+                    "limit": r.get("limit"),
+                    "status": r.get("status"),
+                }
+                for r in impact.post_mandate.get("rules", [])
+                if r.get("status") in ("FAIL", "UNAVAILABLE")
+            ],
             "withdrawal_sensitivity_table": sensitivity_rows or [],
         }
     }
+    ctx_for_validator = dict(ctx)
+    ctx_for_validator["cash_flow_simulation"] = extra["cash_flow_simulation"]
     extra_nums = _extract_numeric_allowlist(extra)
     question = (
-        f"Explain this deterministic {impact.flow_type} simulation (${impact.requested_amount_usd:,.2f}, "
-        f"funding method: {impact.funding_method}). "
-        f"Explicitly clarify that external cash flows are NOT investment profits or losses, explain what changed "
-        f"vs stayed the same (including portfolio weights, dollar gain, volatility, VaR, transaction costs, and mandate compliance), "
-        f"and use ONLY numbers present in cash_flow_simulation or portfolio_context."
+        f"Explain ONLY the post-simulation impact of this deterministic {impact.flow_type} "
+        f"(${impact.requested_amount_usd:,.2f}, method: {impact.funding_method}). "
+        f"Provide one concise direct_answer (1-2 sentences) and a non-duplicative beginner_explanation explaining WHY return, volatility, cash, and holding weights changed. "
+        f"CRITICAL ACCURACY RULES: (1) External cash flows are NOT investment profits or losses; "
+        f"(2) Distinguish pre-simulation values vs. post-simulation values explicitly using `post_weights_pct`, `post_holdings_detail`, and `post_mandate_rules` "
+        f"(never say a holding weight remained at its baseline value when `post_weights_pct` changed); "
+        f"(3) If `flow_type` is CONTRIBUTION, NEVER mention withdrawals, liquidations, or cash-first liquidity exhaustion; "
+        f"(4) Expected dollar gains are modeled expectations, not guaranteed income."
     )
     sys_p, usr_p = ask_portfolio_prompts(ctx, question, extra_engine_result=extra)
     env, val, audit = run_with_bounded_correction(
         "ask_portfolio",
         sys_p,
         usr_p,
-        ctx,
+        ctx_for_validator,
         model,
         manual_raw_response,
         transport_fn,

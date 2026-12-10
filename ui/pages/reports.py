@@ -11,6 +11,7 @@ import streamlit as st
 from ai.report_generator import generate_executive_report
 from core.mandate_engine import evaluate_mandate
 from core.portfolio_engine import analyze_portfolio, compute_portfolio_historical_series
+from core.universe import UNIVERSE
 from ui.analysis_flows import render_progress_status_panel
 from ui.charts import (
     chart_historical_performance,
@@ -28,6 +29,7 @@ from ui.components import (
 from ui.formatting import (
     build_executive_report_pdf,
     build_full_markdown_export,
+    build_report_holdings_rows,
     fmt_bps,
     fmt_currency,
     fmt_pct,
@@ -213,11 +215,12 @@ def render() -> None:
     st.dataframe(pd.DataFrame(mandate_rows), use_container_width=True, hide_index=True)
 
     report_md = str(parsed.get("report_markdown", ""))
-    export_title = f"Executive Portfolio Report — {portfolio.name}"
-    export_sub = f"Portfolio ID: {portfolio.portfolio_id} | Data Cutoff: {portfolio.as_of_date}"
+    holdings_rows = build_report_holdings_rows(analytics, UNIVERSE)
+    export_title = f"Executive Portfolio Report -- {portfolio.name}"
+    export_sub = f"Dumont AI Advisor | Portfolio Intelligence AI | Point-in-Time Data Cutoff: {portfolio.as_of_date}"
     export_meta = [
-        f"Execution Route: {rep['envelope'].response_mode} | Validation: {rep['validation'].status}",
-        f"Model: {rep['envelope'].model} | Signature: {rep.get('portfolio_signature', '')}",
+        f"AI Execution Route: {rep['envelope'].response_mode} ({rep['envelope'].model}) | Validation Status: {rep['validation'].status}",
+        f"Mandate Policy Preset: {portfolio.constraints.preset_name}",
     ]
 
     full_md = build_full_markdown_export(
@@ -242,6 +245,7 @@ def render() -> None:
         readiness_rationale=str(parsed.get("system_readiness_rationale", "")),
         summary_metrics=summary_metrics,
         mandate_rows=mandate_rows,
+        holdings_rows=holdings_rows,
     )
 
     d1, d2 = st.columns(2)

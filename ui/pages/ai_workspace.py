@@ -182,7 +182,15 @@ def _submit_chat_query(
 
 def _render_chart_item(chart_type: str, payload: Any, chart_key: str) -> None:
     if chart_type == "before_after_weights":
-        st.plotly_chart(chart_before_after_weights(payload["pre"], payload["post"]), use_container_width=True, key=chart_key)
+        st.plotly_chart(
+            chart_before_after_weights(
+                payload["pre"],
+                payload["post"],
+                title=payload.get("title", "Portfolio Weights: Before vs. After Trade"),
+            ),
+            use_container_width=True,
+            key=chart_key,
+        )
     elif chart_type == "withdrawal_sensitivity":
         st.plotly_chart(chart_withdrawal_sensitivity(payload), use_container_width=True, key=chart_key)
     elif chart_type == "stress_impacts":

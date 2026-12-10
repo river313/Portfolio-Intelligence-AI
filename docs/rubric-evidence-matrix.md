@@ -58,8 +58,8 @@
 |---|---|---|---|
 | Independent known-answer tests | `tests/test_independent_known_answers.py` | Verified | Covers synthetic FCFF DCF, covariance, VaR, Project 2 legacy parity, balance-sheet & bank refusals |
 | Locked Changed-Input Record (AI-Off) | `docs/locked-changed-input-record.md` (`9d5c495` committed before execution) | Verified | Preserved verbatim (`$282.66M < $500M` cash breach -> `UNAVAILABLE` / **Not Evaluable** numerically, validates wait stance) |
-| Robustness, failure & AI-output checks | `tests/test_ai_architecture.py`, `tests/test_core_engines.py`, `docs/validation-and-ai-use.md` (§5, §7, §8) | Verified | Live `gpt-oss:120b` `executive_report` hallucination caught (`Attempt 1 REJECTED -> Attempt 2 VALID`); live Dumont turns `VALID` |
-| End-to-end UI, shortcut & follow-up regression tests | `tests/test_ui_phase3.py`, `tests/test_apptest_shortcuts.py`, `tests/test_dumont_advisor.py` | Verified | Full suite passes `50/50` including genuine `AppTest` welcome, shortcut, clarification, follow-up, and multi-page navigation checks |
+| Robustness, failure & AI-output checks | `tests/test_ai_architecture.py`, `tests/test_core_engines.py`, `docs/validation-and-ai-use.md` (§5, §7, §8, §10) | Verified | Live `gpt-oss:120b` contradictions & unsimulated `$20k` remediation caught (`Attempt 1 REJECTED -> Attempt 2 VALID`); live Dumont turns `VALID` |
+| End-to-end UI, shortcut & follow-up regression tests | `tests/test_ui_phase3.py`, `tests/test_apptest_shortcuts.py`, `tests/test_dumont_advisor.py` | Verified | Full suite passes `52/52` including genuine `AppTest` welcome, shortcut, clarification, follow-up, multi-page navigation, contradiction & PDF checks |
 | Cold-run & performance evidence | Isolated `run_tests.py` run without `.env`/`data/cache/`; `ui/cache.py` benchmark | Verified | `cached_analyze_portfolio` reduced analytics latency (`132.59 ms -> 0.496 ms`); session AI dedup prevented redundant live call |
 
 ---

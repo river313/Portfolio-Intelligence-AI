@@ -383,6 +383,39 @@ def validate_ai_response(
             if re.search(r"portfolio\s+loss\s+(?:is|of)\s+[-+]?\$[\d,]+", lowered):
                 errors.append("AI invented a portfolio stress loss after corporate validation refused the scenario.")
 
+    elif task_type == "ask_portfolio" and isinstance(context.get("cash_flow_simulation"), dict):
+        cf = context["cash_flow_simulation"]
+        if cf.get("flow_type") == "CONTRIBUTION":
+            for bad_phrase in ("cash-first", "exhausts liquidity", "depletes cash", "liquidate holdings", "liquidation "):
+                if bad_phrase in lowered:
+                    errors.append(
+                        f"Contribution contradiction: AI referenced withdrawal/liquidation phrase '{bad_phrase.strip()}' on a CONTRIBUTION."
+                    )
+            for m_wd in re.finditer(r"\bwithdraw(?:al|n)?\b", lowered):
+                pref = lowered[max(0, m_wd.start() - 18) : m_wd.start()]
+                if "not a " in pref or "rather than a " in pref:
+                    continue
+                errors.append("Contribution contradiction: AI mislabeled a cash contribution as a withdrawal.")
+                break
+
+        pre_w_map = cf.get("pre_weights_pct") or {}
+        post_w_map = cf.get("post_weights_pct") or {}
+        alias_map = {"AAPL": ("aapl", "apple"), "IREN": ("iren",), "SPY": ("spy",), "IEF": ("ief",), "CASH": ("cash",)}
+        for tk, pre_w in pre_w_map.items():
+            post_w = post_w_map.get(tk)
+            if post_w is None or abs(float(post_w) - float(pre_w)) < 0.15:
+                continue
+            names = "|".join(alias_map.get(tk, (tk.lower(),)))
+            pre_vals = {f"{float(pre_w):.0f}", f"{float(pre_w):.1f}", f"{float(pre_w):.2f}"}
+            pre_pat = "|".join(re.escape(v) for v in pre_vals)
+            stale_pat = (
+                rf"\b(?:{names})\b[^.\n]{{0,35}}\b(?:remains?|stays?|unchanged|still\s+at)\b[^.\n]{{0,18}}\b(?:{pre_pat})\s*%"
+            )
+            if re.search(stale_pat, lowered):
+                errors.append(
+                    f"Post-simulation weight contradiction: AI claimed {tk} remained at {pre_w:.2f}% when post-simulation weight is {post_w:.2f}%."
+                )
+
     elif task_type == "executive_report":
         readiness = payload.get("system_readiness_assessment")
         if readiness not in ("APPROVE", "REVISE", "DEFER", "REJECT"):
@@ -393,6 +426,19 @@ def validate_ai_response(
                 warnings.append(f"Executive report markdown may be missing numbered section {sec_marker}")
         if context.get("trade_impact") is None and re.search(r"executed\s+\d+(?:,\d+)*\s+shares", md.lower()):
             errors.append("Executive report fabricated executed trade shares when no trade was simulated.")
+        if context.get("trade_impact") is None:
+            combined_rec = f"{md}\n{payload.get('investment_action_assessment', '')}".lower()
+            for m20 in re.finditer(
+                r"(?:sell|trim|reduce|cut|liquidate)\s+(?:approximately\s+|about\s+|roughly\s+|exactly\s+)?\$20,000(?:\.00)?",
+                combined_rec,
+            ):
+                ctx_win = combined_rec[max(0, m20.start() - 60) : min(len(combined_rec), m20.end() + 90)]
+                if any(ok_w in ctx_win for ok_w in ("without", "insufficient", "pre-fee", "fails", "does not", "above", "must be simulated")):
+                    continue
+                errors.append(
+                    "Unsimulated remediation recommendation: report advised selling exact $20,000 AAPL without accounting for transaction costs and portfolio-value denominator shrinkage."
+                )
+                break
 
     return ValidationReport(
         is_valid=len(errors) == 0,

@@ -239,6 +239,121 @@ class TestDumontAdvisorOrchestration(unittest.TestCase):
                     at.sidebar.button(key=f"nav_btn_{sec}").click().run()
                     self.assertFalse(at.exception, f"Page {sec} raised: {at.exception}")
 
+    def test_cash_contribution_100k_interpretation_and_validator_blocks_contradictions(self) -> None:
+        from ai.client import AIResponseEnvelope
+        from ai.context_builder import build_portfolio_context
+        from ai.output_validator import validate_ai_response
+
+        p = build_default_demo_portfolio()
+        turn = run_conversational_turn("What if I add $100,000? (Hold in Cash)", p, ai_cache={}, include_ai=False)
+        self.assertIsNone(turn["clarification"])
+        cf = turn["raw_artifacts"]["cashflow_impact"]
+        post_f = cf.post_analytics["modeled_forward"]
+        self.assertAlmostEqual(cf.post_analytics["total_value"], 1_100_000.0, places=2)
+        self.assertAlmostEqual(cf.post_analytics["cash_balance"], 200_000.0, places=2)
+        self.assertAlmostEqual(cf.transaction_cost_usd, 0.0, places=2)
+        self.assertAlmostEqual(post_f["net_expected_return_pct"], 8.07, places=2)
+        self.assertAlmostEqual(post_f["expected_annual_dollar_gain"], 88_799.17, places=2)
+        self.assertAlmostEqual(post_f["annualized_volatility_pct"], 13.66, places=2)
+        aapl_w = next(x["weight_pct"] for x in cf.post_analytics["positions"] if x["ticker"] == "AAPL")
+        self.assertAlmostEqual(aapl_w, 9.09, places=2)
+        self.assertEqual(turn["sections"]["charts"][0][1]["title"], "Before vs. After Contribution")
+
+        combined_copy = (turn["sections"]["interpretation"] + " " + " ".join(turn["sections"]["decision_implications"])).lower()
+        for forbidden in ("cash-first", "exhausts liquidity", "withdraw"):
+            self.assertNotIn(forbidden, combined_copy)
+
+        # Validator + orchestrator must reject mocked AI commentary claiming Apple remains at 10% or cash-first exhausts liquidity
+        bad_payload = json.dumps(
+            {
+                "direct_answer": "Adding $100,000 leaves cash at $200,000.",
+                "beginner_explanation": "Apple remains at 10% of the portfolio and cash-first exhausts liquidity.",
+                "portfolio_math_reasoning": "Total portfolio value rises to $1,100,000.",
+                "referenced_metrics": ["Portfolio Value", "Cash Balance"],
+                "data_limitations": "Forward returns reflect modeled assumptions.",
+            }
+        )
+        bad_env = AIResponseEnvelope(
+            response_mode="LIVE_API",
+            status="OK",
+            model="gpt-oss:120b",
+            endpoint="mock://purdue",
+            raw_text=bad_payload,
+            parsed_json=json.loads(bad_payload),
+            latency_sec=0.25,
+        )
+        with (
+            patch("ai.orchestrator.get_ai_config", return_value={"api_key_configured": True}),
+            patch("ai.portfolio_analyst.call_genai_chat", return_value=bad_env),
+        ):
+            t_bad = run_conversational_turn("What if I add $100,000? (Hold in Cash)", p, ai_cache={}, include_ai=True)
+            self.assertFalse(t_bad["ai_status"]["valid"])
+            self.assertNotEqual(t_bad["ai_status"]["mode"], "LIVE_API")
+            self.assertNotIn("remains at 10%", t_bad["sections"]["interpretation"].lower())
+            self.assertNotIn("exhausts liquidity", t_bad["sections"]["interpretation"].lower())
+
+        # Executive report validator must reject unsimulated exact $20,000 AAPL sale advice
+        ctx = build_portfolio_context(p)
+        ctx["trade_impact"] = None
+        bad_rep = {
+            "beginner_executive_summary": "Portfolio holds $1,000,000.",
+            "report_markdown": "1. Overview\n8. Mandate: AAPL is 10.00% ($20,000 excess).\n9. Improvements: Sell $20,000 of AAPL to comply.\n11. Limits.\n12. Reversal.",
+            "investment_action_assessment": "WAIT — sell $20,000 of AAPL.",
+            "system_readiness_assessment": "APPROVE",
+            "system_readiness_rationale": "Deterministic checks succeeded.",
+        }
+        v_bad = validate_ai_response("executive_report", AIResponseEnvelope(response_mode="LIVE_API", status="OK", model="m", endpoint="mock", parsed_json=bad_rep), ctx)
+        self.assertFalse(v_bad.is_valid)
+        self.assertTrue(any("20,000" in e for e in v_bad.errors))
+
+        good_rep = {
+            "beginner_executive_summary": "Portfolio holds $1,000,000 with AAPL at 10.00%.",
+            "report_markdown": "1. Overview\n8. Mandate: AAPL is 10.00% ($20,000 excess above 8.00%).\n9. Improvements: Any remediation trade above $20,000 must be simulated with transaction costs before approval.\n11. Limits.\n12. Reversal.",
+            "investment_action_assessment": "WAIT / DO NOT APPROVE portfolio until fee-adjusted trade above $20,000 is simulated.",
+            "system_readiness_assessment": "APPROVE",
+            "system_readiness_rationale": "Engine correctly flagged the breach.",
+        }
+        v_good = validate_ai_response("executive_report", AIResponseEnvelope(response_mode="LIVE_API", status="OK", model="m", endpoint="mock", parsed_json=good_rep), ctx)
+        self.assertTrue(v_good.is_valid, f"Expected compliant fee-aware executive report to pass, got: {v_good.errors}")
+
+    def test_pdf_export_cash_reconciliation_no_tofu_and_readiness_separation(self) -> None:
+        import io
+        import pypdf
+        from core.mandate_engine import evaluate_mandate
+        from core.portfolio_engine import analyze_portfolio
+        from core.universe import UNIVERSE
+        from ui.formatting import build_executive_report_pdf, build_report_holdings_rows
+
+        p = build_default_demo_portfolio()
+        an = analyze_portfolio(p)
+        m = evaluate_mandate(p, an)
+        h_rows = build_report_holdings_rows(an, UNIVERSE)
+
+        pdf_bytes = build_executive_report_pdf(
+            title="Executive Portfolio Report — Baseline",
+            subtitle=f"Point-in-Time Cutoff: {p.as_of_date}",
+            meta_lines=["AI Execution Route: LIVE_API (gpt-oss:120b) | Validation Status: VALID"],
+            beginner_summary="Portfolio value is $1,000,000 — M6_DIRECT_ISSUER_CAP breached at 10.00% ≥ 8.00%.",
+            markdown_body="## 8. Investment Mandate Compliance\n- M6_DIRECT_ISSUER_CAP: FAIL → simulate fee-adjusted sale.",
+            action_assessment="WAIT — do not approve portfolio until AAPL limit is resolved.",
+            readiness_assessment="APPROVE",
+            readiness_rationale="Analytical engine and validation guardrails operated properly.",
+            summary_metrics=[("Total Value", "$1,000,000.00")],
+            mandate_rows=m["rules"],
+            holdings_rows=h_rows,
+        )
+        self.assertIsNotNone(pdf_bytes)
+        reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
+        extracted = "\n".join(page.extract_text() or "" for page in reader.pages)
+        self.assertNotIn("\ufffd", extracted)
+        self.assertNotIn("\u25a0", extracted)
+        self.assertNotIn("M6_DIRECT_ISSUER_CAP", extracted)
+        self.assertIn("CASH", extracted)
+        self.assertIn("10.00%", extracted)
+        self.assertIn("Total Portfolio (Reconciled)", extracted)
+        self.assertIn("Portfolio Investment Readiness", extracted)
+        self.assertIn("Analytical System Readiness", extracted)
+
 
 if __name__ == "__main__":
     unittest.main()
