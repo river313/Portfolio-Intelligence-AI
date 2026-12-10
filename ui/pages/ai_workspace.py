@@ -105,6 +105,11 @@ SAMPLE_PROMPTS = [
 ]
 
 
+def _apply_prompt_shortcut(prompt_text: str) -> None:
+    """Safely populate the prompt input before widget instantiation without auto-executing."""
+    st.session_state["ws_question_box"] = prompt_text
+
+
 def _render_portfolio_intelligence_alerts(analytics: Dict[str, Any], mandate: Dict[str, Any]) -> None:
     """Surface real concentration & mandate alerts deterministically."""
     risk_c = analytics.get("risk_contributions_pct", {})
@@ -665,30 +670,35 @@ def render() -> None:
         if ask_clicked and question.strip():
             _route_user_request(question.strip(), portfolio)
 
-        # Quick one-click conversational prompt pills
+        # Quick one-click conversational prompt pills (populate only; execute on explicit Ask AI click)
         st.markdown('<div style="font-size:0.75rem;color:#94A3B8;margin-top:0.2rem;margin-bottom:0.25rem;">Try asking:</div>', unsafe_allow_html=True)
         pill_cols = st.columns(len(SAMPLE_PROMPTS))
         for pcol, (short_lbl, full_prompt) in zip(pill_cols, SAMPLE_PROMPTS):
             with pcol:
-                if st.button(short_lbl, key=f"ws_pill_{short_lbl}", use_container_width=True, disabled=bool(st.session_state.get("ai_in_flight", False))):
-                    st.session_state["ws_question_box"] = full_prompt
-                    _route_user_request(full_prompt, portfolio)
+                st.button(
+                    short_lbl,
+                    key=f"ws_pill_{short_lbl}",
+                    on_click=_apply_prompt_shortcut,
+                    args=(full_prompt,),
+                    use_container_width=True,
+                    disabled=bool(st.session_state.get("ai_in_flight", False)),
+                )
 
-    # --- 6 Suggested Analyses Cards (2x3 Grid) ---
+    # --- 6 Suggested Analyses Cards (2x3 Grid — populate only; execute on explicit Ask AI click) ---
     st.markdown('<div class="pi-section-label" style="margin-top:0.65rem;">Suggested analyses</div>', unsafe_allow_html=True)
     for row_start in (0, 2, 4):
         cols = st.columns(2)
         for idx in range(row_start, row_start + 2):
             card = SUGGESTED_CARDS[idx]
             with cols[idx % 2]:
-                if st.button(
+                st.button(
                     f"{card['title']}\n{card['desc']}",
                     key=f"ws_card_{idx}",
+                    on_click=_apply_prompt_shortcut,
+                    args=(card["prompt"],),
                     use_container_width=True,
                     disabled=bool(st.session_state.get("ai_in_flight", False)),
-                ):
-                    st.session_state["ws_question_box"] = card["prompt"]
-                    _route_user_request(card["prompt"], portfolio)
+                )
 
     # --- Inline Guided Workflows (Withdrawals, Contributions, Trades, Stress, Corporate+Portfolio, Exec Report) ---
     inline_wf = st.session_state.get("active_inline_workflow")
