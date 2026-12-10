@@ -38,7 +38,7 @@
 | Independent FCFF vs. FCFE gaps | `core/models.py` (`fcfe_upside_downside_pct`), `core/corporate_dcf.py`, `ui/pages/research.py` | Verified | `IREN` (`-42.96%` FCFF vs `-136.67%` FCFE on `-$5.31/sh`), `AAPL` (`-47.59%` vs `-51.51%`) |
 | Corporate-to-portfolio integration & cash flows | `core/scenario_bridge.py`, `core/trade_simulator.py` (`simulate_trade`, `simulate_cash_flow`), `tests/test_core_engines.py` | Verified | `$250k` proportional withdrawal reconciles cleanly (`$749,774.80`, `$225.20` fee, `8.50%`, `$63,745.23`, `15.03%`) |
 | Benchmarks, constraints & refusal logic | `core/portfolio_engine.py`, `core/mandate_engine.py`, `tests/test_core_engines.py` | Verified | `JPM` DCF refused; `AAPL 10.00% > 8.00%` unrounded check passes tx-cost test; `M7` ETF look-through flagged `UNAVAILABLE` |
-| Defensible recommendation & reversal triggers | `docs/decision-memo.md` (§4), `ai/orchestrator.py` | Verified | Two-part action posture + explicit triggers; human committee sign-off & look-through limitation remain visible |
+| Defensible recommendation & reversal triggers | `docs/decision-memo.md` (§4), `ai/orchestrator.py` | Verified | Confirmed human decisions (`DEFER` portfolio, `REDUCE` AAPL via fee-adjusted sim, `HOLD` IREN, `CONDITIONAL APPROVAL` system) + explicit triggers |
 
 ---
 
@@ -68,6 +68,6 @@
 
 | Requirement | Exact Repository Evidence | Status | Remaining Gaps / Notes |
 |---|---|---|---|
-| Decision Memo, README, Manifest, Validation Dossier, Launch Post | `docs/decision-memo.md`, `README.md`, `project-submission-manifest.csv`, `docs/validation-and-ai-use.md`, `docs/launch-post.md` | Verified | All written deliverables aligned and cross-linked to GitHub URLs |
+| Decision Memo, README, Manifest, Validation Dossier, Launch Post | `docs/decision-memo.md`, `README.md`, `project-submission-manifest.csv`, `docs/validation-and-ai-use.md`, `docs/launch-post.md` | Verified | All written deliverables updated, aligned with official checklist (`PENDING` transcripts/videos), and cross-linked to GitHub |
 | Three Distinct Presentation Videos & Transcripts | `project-submission-manifest.csv` rows 8–13 (`PENDING — Stop Before Video Production`) | **Pending Human Action** | Video 1 (`<= 6:00`), Video 2 (`<= 10:00`), Video 3 (`<= 8:00`) + `docs/transcript-video-1..3.txt` must be recorded and uploaded by Elliot |
-| Final Interactive Chrome Review & Decision Sign-Off | `docs/decision-memo.md` (§4) | **Pending Human Action** | Final visual review in Chrome and human portfolio decision sign-off belong to Elliot |
+| Final Chrome Review & AI-Off Flag Check | `docs/validation-and-ai-use.md` (§6), `docs/locked-changed-input-record.md` (§5) | **Pending Human Action** | Final Chrome walkthrough of latest release, verification of Section 3 AI-off declaration, and Brightspace submission remain pending for Elliot |

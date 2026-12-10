@@ -9,8 +9,10 @@
 ---
 
 > ### Required Opening Disclosures
-> 1. **AI Use Disclosure:** Developed with AI assistance (Google Gemini / Antigravity for repository auditing, architecture engineering, and automated test construction) and uses **Purdue GenAI Studio (`https://genai.rcac.purdue.edu/api`, model `gpt-oss:120b`)** for live qualitative disclosure, portfolio, trade, risk, critical review, Q&A, and executive report generation. Every AI response passes through strict programmatic allowlist, quote, and mandate-consistency validators (`ai/output_validator.py`). All modeling rules, locked AI-off predictions, validation checks, and final committee judgments belong solely to Elliot Rivera.
+> 1. **AI Use Disclosure:** Developed through a documented multi-tool AI workflow directed by Elliot Rivera: **ChatGPT** assisted with architecture planning, analytical reasoning, implementation prompts, documentation review, and quality assurance; **Google Gemini / Antigravity** assisted with repository auditing, modular software implementation, debugging, and automated test execution; and **Purdue GenAI Studio (`https://genai.rcac.purdue.edu/api`, model `gpt-oss:120b`)** powers live runtime qualitative SEC disclosure analysis, portfolio briefings, trade review, stress commentary, critical review, natural-language Q&A, and executive report synthesis. Every AI output passes through deterministic financial engines (`core/`) and programmatic validators (`ai/output_validator.py`). Elliot Rivera oversaw project scope, performed manual browser walkthroughs, verified key assumptions, and made the confirmed final committee decisions.
 > 2. **Academic Disclaimer:** Educational demonstration for FIN 43900 at Purdue University; not investment advice or a solicitation.
+
+*(Test-Count Provenance Note: Historical checkpoints are preserved chronologically across sections — `41/41` at `phase3-freeze-6b396e1`/`2a037b7`, `43/43` at final audit `133003f`, `46/46` at AI-first upgrade, `50/50` at Dumont two-state upgrade `03aa073`, and **`52/52`** at final release `6d55469` + documentation freeze.)*
 
 ---
 
@@ -68,7 +70,7 @@ Verified in [`tests/test_core_engines.py`](../tests/test_core_engines.py) and re
 1. **Return-vs-Risk & Mandate Contradiction (`run_committee_demonstration()`):** Buying `$60,000` (`6.0%`) of `IREN` funded by `SPY` passes the `8.0%` direct issuer cap (`M6 = 6.00% PASS`) and raises expected net return (`+0.93 pp`, `7.55%` $\rightarrow$ `8.48%`), **yet** breaches the `13.0%` volatility objective (`+4.36 pp`, `11.64%` $\rightarrow$ `16.00% FAIL`), drops Sharpe (`-0.028`), and produces a `-$59,544.20` (`-5.96%`) portfolio stress loss (`IREN -99.24%` to `$0.11/sh`).
 2. **Trade Addition Contradiction on Active `PI-DEMO-01` (`BUY $50,000 IREN` from `CASH`):** Raises modeled net return `+1.06 pp` (`8.50%` $\rightarrow$ `9.56%`) while hiking volatility `+5.19 pp` (`15.03%` $\rightarrow$ `20.22%`), cutting Sharpe `-0.027`, raising 95% VaR `+7.48 pp` (`16.22%` $\rightarrow$ `23.70%`), and creating a second mandatory `M6` violation (`IREN 10.00% > 8.00%`).
 3. **Commercial Bank DCF Refusal Propagation (`JPM`):** Holding `50% JPM` triggers `REFUSED (Unsupported Financial Institution)` in `corporate_dcf.py`, propagating `portfolio_scenario_status = "UNAVAILABLE"` and `O3_SCENARIO_LOSS = "UNAVAILABLE"` rather than `0%` loss.
-4. **Liquidity Covenant Refusal Propagation (`IREN 1.15x` Bear):** `Cash $402.58M < min floor $500.00M in FY2031E` propagates `portfolio_scenario_status = "UNAVAILABLE"`.
+4. **Modeling Minimum-Cash Constraint Propagation (`IREN 1.15x` Bear):** `Cash $402.58M < min floor $500.00M in FY2031E` (`min_cash = 500.0` modeling constraint in `core/corporate_dcf.py`, not an external contractual covenant) propagates `portfolio_scenario_status = "UNAVAILABLE"`.
 5. **Bond Duration Rate Shock (`test_rate_shock_distinguishes_bond_duration_price_loss`):** `+100 bps` `DGS10` shock applies immediate duration price loss on `IEF` (`<-$3,000` on `$50,000` `IEF`) rather than mixing yield income with capital loss.
 
 ---
@@ -79,9 +81,10 @@ Full verbatim prediction and post-run reconciliation are preserved in [`docs/loc
 - **Prediction Locked & Pushed Before Execution:** Commit [`9d5c495`](https://github.com/river313/Portfolio-Intelligence-AI/commit/9d5c495b5f903eae48e37fe54f192bd98d8a651b) (`2026-12-08T17:39:36-05:00`), [`docs/locked-changed-input-record.md @ 9d5c495`](https://github.com/river313/Portfolio-Intelligence-AI/blob/9d5c495b5f903eae48e37fe54f192bd98d8a651b/docs/locked-changed-input-record.md).
 - **Locked Changed Inputs:** `gross_margin_override = 0.64`, `revenue_growth_shift_pp = -0.08`, `capex_multiplier = 1.10`, `dgs10_shift_bps = +75`, `equity_market_shock_pct = -0.06`.
 - **Actual Deterministic Outcome:**
-  - `IREN` 3-statement model balanced cleanly (`gap <= 1.82e-12M`), **but** cumulative CapEx (`$6,930.00M`) and FY27–28E EBIT losses drained FY2031E cash to **`$282.66M` (`< $500.00M` floor)**, raising `MODEL REFUSAL (IREN): Cash $282.66M < min floor $500.00M in FY2031E.`
+  - `IREN` 3-statement model balanced cleanly (`gap <= 1.82e-12M`), **but** cumulative CapEx (`$6,930.00M`) and FY27–28E EBIT losses drained FY2031E cash to **`$282.66M` (`< $500.00M` modeling floor)**, raising `MODEL REFUSAL (IREN): Cash $282.66M < min floor $500.00M in FY2031E.`
   - Cross-component bridge propagated `portfolio_scenario_status = "UNAVAILABLE"`, `portfolio_dollar_impact = null`, `portfolio_pct_impact = null`, and `O3_SCENARIO_LOSS = "UNAVAILABLE"`, leaving `PI-DEMO-01` **`NON-COMPLIANT`** (`AAPL 10.00% > 8.00%`).
-- **Key Lesson:** Elliot's AI-off prediction correctly anticipated directional cash-flow pressure under stress and recommended a cautious **wait/defer** posture, while the quantitative company/portfolio figures were **Not Evaluable** due to the deterministic `$500.0M` cash-floor refusal (`UNAVAILABLE` portfolio loss rather than a smooth `<10%` drawdown), strongly validating the system's fail-closed design.
+- **Post-Experiment Clarification & Variance vs. Volatility Distinction:**
+  - Because `calculate_fcff_dcf()` refused cleanly at the `$500.0M` modeling minimum-cash constraint (treated as an internal solvency safeguard unless an external debt covenant is documented), the predicted lower `IREN` valuation, the `<10%` portfolio loss threshold (`O3_SCENARIO_LOSS`), and individual holding losses are all **`Not Evaluable`** quantitatively (neither confirmed nor disproven numerically). However, the defer-approval committee posture was directly strengthened by the observed liquidity-floor refusal and pre-existing `AAPL` mandate failure (`10.00% > 8.00%`). Note also that `IREN`'s `32.42%` risk metric measures **modeled Euler portfolio variance contribution**, which is distinct from `15.03%` total portfolio **annualized volatility**.
 
 ---
 
@@ -115,8 +118,10 @@ Executed live against `https://genai.rcac.purdue.edu/api` (`model = gpt-oss:120b
 ## 6. Open Limitations & Action Drivers
 
 1. **ETF Look-Through (`M7_LOOKTHROUGH_ISSUER`):** Constituent weights remain `UNAVAILABLE`; committee cannot verify total economic exposure to `AAPL` inside `SPY` without external ETF holdings data.
-2. **High `IREN` Terminal-Value & Liquidity Sensitivity:** Over `100%` of base EV rests on terminal value, and severe growth/CapEx shocks violate the `$500M` cash covenant.
-3. **Interactive Human Chrome Review Remaining:** Author tested Portfolio Analyst (`e8c0aef`), Generate Analysis, and Executive Portfolio Report (`11843ee`) in Chrome; interactive human walkthrough of the remaining 6 AI views plus video recordings remain open.
+2. **High `IREN` Terminal-Value & Minimum-Cash Sensitivity:** Over `100%` of base EV rests on terminal value, and severe growth/CapEx shocks violate the `$500.0M` minimum-cash modeling constraint in `core/corporate_dcf.py`.
+3. **Automated Tests vs. Elliot's Verified Manual Browser Walkthroughs (No Fabricated Checks):**
+   - **Automated & Scripted Verification:** Executed cleanly via `python run_tests.py` (`52/52` offline suite including `AppTest` UI simulations with mocked AI) plus standalone live `gpt-oss:120b` scripts (`verify_fixes.py`, `verify_pdf.py`).
+   - **Elliot's Actual Observed Manual Chrome Walkthroughs:** Elliot personally verified (i) Phase 2C Portfolio Analyst live output (`e8c0aef`), (ii) Phase 3 dark-theme layout audit (`7a9ff5e`), (iii) Phase 3C `Generate Analysis` & `Generate Executive Portfolio Report` buttons (`11843ee`), and (iv) the Dumont AI Advisor & 5-page Executive PDF walkthrough (`03aa073`), where he caught the `$100k` contribution AI contradictions (`AAPL 10%`, liquidity copy), unsimulated `$20,000` AAPL sell recommendation, and PDF typography/chart defects corrected in `6d55469`. Final interactive browser review of the `6d55469`/documentation-freeze build and capstone video capture remain pending Elliot's execution.
 
 ---
 

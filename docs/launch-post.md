@@ -1,42 +1,47 @@
 # Why Financial AI Needs Hard Refusals More Than Smooth Answers
 
-**Author:** Elliot Rivera | **Course:** FIN 43900 Capstone — Purdue University | **As-Of Date:** `2026-12-04`
+**Product Identity:** **Dumont AI Advisor** (*"Intelligence behind every investment decision."*)  
+**Academic Project:** **Portfolio Intelligence AI** — FIN 43900 Capstone, Purdue University  
+**Author:** Elliot Rivera | **Point-in-Time Data Cutoff:** `2026-12-04`
 
 > ### Required Opening Disclosures
-> 1. **AI Use Disclosure:** Built with AI engineering assistance (Google Gemini / Antigravity) and powered at runtime by **Purdue GenAI Studio (`gpt-oss:120b`)** for qualitative 10-K filing analysis, portfolio synthesis, trade review, stress interpretation, critical review, natural-language Q&A, and executive reporting—constrained by deterministic Python models and output validators. All modeling rules, locked AI-off predictions, validation checks, and final committee judgments belong solely to Elliot Rivera.
-> 2. **Academic Disclaimer:** Educational capstone demonstration for FIN 43900 at Purdue University; not investment advice or a solicitation to buy or sell any security.
+> 1. **AI Use Disclosure:** Directed by Elliot Rivera with structured AI assistance: **ChatGPT** assisted with architecture planning, analytical reasoning, implementation prompts, documentation review, and quality assurance; **Google Gemini / Antigravity** assisted with repository auditing, implementation, and automated testing; and **Purdue GenAI Studio (`gpt-oss:120b`)** powers runtime qualitative 10-K risk extraction, portfolio/trade/stress commentary, critical review, Q&A, and executive reporting—constrained by deterministic Python engines (`core/`) and validators (`ai/output_validator.py`). Elliot set project direction, ran manual browser walkthroughs, verified parameters, and made all final committee decisions.
+> 2. **Academic Disclaimer:** Educational capstone demonstration for FIN 43900 at Purdue University designed for finance students, analysts, and faculty reviewers; not licensed investment advice, autonomous trading software, or an offer to buy or sell securities.
 
 ---
 
-Ask a generic chatbot to stress-test a portfolio containing a high-growth AI infrastructure company alongside broad equity ETFs and Treasury bonds, and it will almost always oblige with confident numbers. Ask **Portfolio Intelligence AI** the exact same question under severe operating and capital-expenditure stress, and it may look you in the eye and refuse to give you a portfolio loss number at all.
+Ask a generic chatbot to stress-test a portfolio holding a high-beta AI infrastructure stock alongside index ETFs and Treasuries, and it will almost always print confident numbers. Ask **Dumont AI Advisor** (`Portfolio Intelligence AI`) the same question under severe revenue, margin, and CapEx stress, and it may refuse to output a portfolio loss figure at all.
 
-That refusal is not a software bug. It is the central engineering lesson of my FIN 43900 Capstone at Purdue University.
+That refusal is the central lesson of my FIN 43900 Capstone at Purdue University.
 
-### Uniting Two Halves of Finance That Usually Stay Apart
+### Connecting Corporate Valuation to Portfolio Governance
 
-Earlier in the semester, I built two separate systems: an SEC-grounded 3-statement Discounted Cash Flow model for **IREN Limited (`IREN`)**, and an institutional portfolio governance and mandate engine (**Meridian Reserve / Balanced Portfolio**). Each worked on its own, yet keeping corporate valuation and portfolio construction disconnected creates real decision blind spots.
+Earlier in the semester, I built two separate FIN 439 projects: Project 1 (**`IREN Limited (NASDAQ: IREN) — Corporate Finance Valuation & Decision System`**, `IREN-research`) and Project 2 (**`Meridian Foundation Reserve — Investment Management Application`**, `Project-2`). Keeping corporate valuation separate from portfolio governance hides material risks.
 
-In our baseline `$1,000,000` Balanced Institutional Portfolio (`PI-DEMO-01`: `50% SPY`, `25% IEF`, `10% AAPL`, `5% IREN`, `10% CASH`), `IREN` looks deceptively small on paper. At `5.0%` of capital (`$50,000`), a portfolio manager might treat it as a harmless satellite position. Yet when Portfolio Intelligence AI couples covariance-driven risk attribution with 3-statement corporate valuation and institutional IPS rules:
+In our `$1,000,000` baseline portfolio (`PI-DEMO-01`: `50% SPY`, `25% IEF`, `10% AAPL`, `5% IREN`, `10% CASH`), `IREN` looks small at `$50,000`. Yet integrating covariance risk attribution with 3-statement valuation and IPS rules reveals:
 
-- `IREN` represents **`5.00%`** of dollars, **but drives `32.42%` of total portfolio volatility** (`15.03%` annualized volatility overall, `8.50%` modeled net expected return, `0.308` Forward Sharpe).
-- Meanwhile, **`AAPL` at `10.00%` already violates the portfolio's `8.00%` single-issuer ceiling**, making the baseline portfolio `NON-COMPLIANT` even before considering any new trade.
-- Simulating a hypothetical **`$50,000` (`5%`) buy of `IREN`** pushes expected net return up to `9.56%`, **yet** spikes volatility to `20.22%`, lowers Forward Sharpe (`0.308` $\rightarrow$ `0.281`), and triggers a second single-issuer violation.
-- `IREN`'s base FCFF DCF value stands at **`$8.26/share`** versus a `$14.48` market close (`-42.96%` gap), with over `100%` of enterprise value resting on terminal value beyond FY2031E.
+- **Variance vs. Weight:** `IREN` holds **`5.00%`** of capital **but drives `32.42%` of modeled portfolio variance**, distinct from **`15.03%`** portfolio annualized volatility (`8.50%` net expected return, `0.308` Forward Sharpe).
+- **Mandatory Breach:** **`AAPL` (`10.00%`) breaches the `8.00%` direct single-issuer ceiling**, making `PI-DEMO-01` `NON-COMPLIANT` before any trade.
+- **Before-and-After Trade Impact:** `IREN`'s base FCFF DCF sits at **`$8.26/share`** vs. `$14.48` close (`-42.96%`), with `>100%` of EV in terminal value. Simulating a **`$50,000` `IREN` buy** lifts expected net return (`8.50%` to `9.56%`) but spikes volatility (`15.03%` to `20.22%`), drops Sharpe to `0.281`, and triggers a second issuer breach.
 
-### The Locked Changed-Input Test: Expecting Lower Value, Discovering a Liquidity Floor
+### Conversational Sensitivity & External Research Boundary
 
-To validate whether the integrated system honestly challenges human intuition, I locked a human **AI-off prediction** on GitHub (`commit 9d5c495`) *before* executing an unseen 5-driver stress test on `PI-DEMO-01`: cutting `IREN` gross margin from `70%` to `64%`, shifting annual revenue growth `-8 percentage points`, raising CapEx `+10%`, pushing 10-year Treasury yields up `+75 bps` (from `5.08%`), and shocking broad equities `-6%`.
+Dumont AI Advisor delivers before-and-after engine math inside a two-state conversational workspace supporting inline clarification and contextual follow-ups:
 
-Before running the code, I predicted `IREN` would simply drop below `$8.26/share` and that diversification into bonds (`IEF`) and cash would keep total portfolio drawdown under `10%`—while still preferring to wait before approving the portfolio.
+- **`$250,000` Withdrawal Sensitivity:** Asking *"What happens if I withdraw $250,000?"* clarifies the funding rule first. A **Proportional** withdrawal preserves allocation (`$749,774.80` post-value after `$225.20` fees, `8.50%` net return, `$63,745.23/yr` gain, `15.03%` volatility). A **Cash-First** withdrawal (`$749,849.85`, `$0` cash) exhausts cash, lifts volatility to `16.70%`, and pushes `AAPL` to `11.11%`.
+- **`$100,000` Cash Contribution:** Holding `$100,000` in cash brings portfolio value to `$1,100,000.00` (`$200,000` cash, `$0` fee), shifts expected net return to `8.07%` (`$88,799.17/yr`), lowers volatility to `13.66%`, and dilutes `AAPL` to `9.09%`.
+- **External Research Links:** Investment Research integrates direct **Yahoo Finance** quote/news and **SEC EDGAR** links plus opt-in `yfinance` headline lookup; when feeds are empty or offline, headlines gracefully report `UNAVAILABLE` and stay isolated from `2026-12-04` valuation models.
 
-When the deterministic engines ran, the 3-statement model balanced to zero gap across all five forecast years—but `$6,930M` of cumulative CapEx combined with early EBIT losses burned ending cash down to **`$282.66M` in FY2031E**, breaching `IREN`'s **`$500.00M` minimum cash floor**. Instead of outputting a comforting single-stock or partial portfolio number, `corporate_dcf.py` issued a hard **`MODEL REFUSAL`**, and `scenario_bridge.py` propagated **`UNAVAILABLE`** across the portfolio stress loss and `10%` downside alert check.
+### When Stress Hits a Cash Floor—and Guardrails Catch AI Errors
 
-That outcome proved far more decision-useful than an unconstrained approximation: under simultaneous growth slowdown and CapEx overrun, `IREN` hits a corporate liquidity covenant before smooth valuation compression even finishes—reinforcing my wait/defer committee decision while adding concrete quantitative reversal triggers.
+Before running our unseen 5-driver stress test (`commit 9d5c495`), I locked human AI-off predictions expecting `IREN` below `$8.26` and portfolio loss under `10%`, while preferring to wait. Under stress (`64%` gross margin, `-8 pp` growth, `1.10x` CapEx, `+75 bps` yields, `-6%` equities), `$6,930.00M` CapEx drove FY2031E cash to **`$282.66M`**, breaching the **`$500.00M` minimum-cash modeling constraint** in `core/corporate_dcf.py`. Because the DCF refused, the predicted `IREN` price, `<10%` loss check, and individual holding losses were **`Not Evaluable`** (`UNAVAILABLE`), reinforcing our defer posture.
 
-### Guarding Generative AI With Finance Rules, Not Prompt Hope
+Live `gpt-oss:120b` testing proved why programmatic validators (`ai/output_validator.py`) are non-negotiable:
 
-In Portfolio Intelligence AI, Purdue GenAI Studio's `gpt-oss:120b` model handles what Python cannot do cleanly: parsing SEC Form 10-K Item 1A/Item 7 text with verbatim quote citations, proposing structured stress scenarios gated behind explicit human confirmation, surfacing cross-component contradictions, and drafting committee briefings.
+1. An Executive Report run falsely called `PI-DEMO-01` `"fully compliant"`; our validator caught the contradiction (`Attempt 1 REJECTED`) and recovered a compliant report on Attempt 2.
+2. During manual browser walkthroughs, I caught AI prose claiming `AAPL` stayed at `10%` and reusing `"cash-first"` liquidity wording on the `$100,000` cash contribution, plus unsimulated `"sell $20,000"` AAPL report advice that fails after `$20` fees (`8.0002% > 8.00%`). Updated validators blocked both and verified cleanly live.
+3. Under adversarial `JPM` prompting, fabricated DCF numbers were `REJECTED`, honoring `JPM`'s DCF refusal.
 
-Testing the live API proved why deterministic validators are mandatory. When prompted to generate a 12-section Executive Portfolio Report on `PI-DEMO-01`, `gpt-oss:120b`'s first live pass hallucinated that the portfolio was **"fully compliant"**—directly contradicting the engine's `NON-COMPLIANT` ruling on `AAPL` (`10% > 8%`). Our programmatic validator (`ai/output_validator.py`) rejected Attempt 1 automatically, sent back the exact rule contradiction, and recovered a clean, accurate `VALID` report on Attempt 2. Likewise, when tested adversarially on commercial bank `JPMorgan Chase (JPM)`—where industrial FCFF DCF is methodologically invalid—an unguarded prompt fabricated `$200–$500` figures and was blocked `REJECTED`, while the guarded pipeline cleanly honored `JPM`'s DCF refusal.
+### Confirmed Final Committee Decisions & Limitations
 
-True financial AI isn't about making every button print a persuasive paragraph. It is about knowing when to show `UNAVAILABLE`, when to trigger a model refusal, and when to require a human committee decision before anything executes.
+My confirmed FIN 43900 decisions are: **`DEFER APPROVAL`** on `PI-DEMO-01`; **`REDUCE` `AAPL`** only via a fee-adjusted trade simulation satisfying `<= 8.00%`; **`HOLD` existing `IREN`** without adding capital; and **`CONDITIONAL APPROVAL`** of **Dumont AI Advisor** strictly for **human-supervised decision support—not autonomous portfolio management or trading**. Key limitations remain: pooled ETF look-through (`M7_LOOKTHROUGH_ISSUER`) is `UNAVAILABLE`, bank/deferred DCFs remain unsupported, `$500.0M` is a modeling floor rather than a verified contractual covenant, raw Yahoo price CSVs require running `scripts/fetch_all_data.py` on clean clones, and live Purdue API calls are capped at `20 requests/minute`.

@@ -12,21 +12,21 @@
 ---
 
 > ### Required Opening Disclosures
-> 1. **AI Use Disclosure:** This system was developed with AI assistance: Google Gemini / Antigravity assisted with repository auditing, modular software engineering, and automated test construction, while **Purdue GenAI Studio (`https://genai.rcac.purdue.edu/api`, model `gpt-oss:120b`)** powers the live qualitative SEC 10-K risk extraction, portfolio briefing, trade interpretation, risk/stress narrative, critical review, natural-language Q&A, and executive report generation. Every AI narrative is constrained by deterministic engine outputs and output validators (`ai/output_validator.py`). All financial model logic, parameters, locked AI-off predictions, verification checks, and final committee decisions belong solely to Elliot Rivera.
+> 1. **AI Use Disclosure:** This capstone system was developed through a documented multi-tool AI-assisted workflow directed by Elliot Rivera: **ChatGPT** assisted with architecture planning, analytical reasoning, implementation prompts, documentation review, and quality assurance; **Google Gemini / Antigravity** assisted with repository auditing, modular software implementation, debugging, and automated test construction; and **Purdue GenAI Studio (`https://genai.rcac.purdue.edu/api`, model `gpt-oss:120b`)** powers live runtime qualitative SEC 10-K risk extraction, portfolio briefings, trade interpretation, risk/stress narratives, critical reviews, natural-language Q&A, and executive report generation. Every runtime AI response passes through deterministic financial engines (`core/`) and programmatic output validators (`ai/output_validator.py`). Elliot Rivera set the project direction, reviewed outputs in manual browser walkthroughs, verified assumptions, and made the confirmed final committee decisions.
 > 2. **Academic Disclaimer:** This platform and its outputs constitute an educational capstone demonstration for FIN 43900 at Purdue University and do not constitute investment advice, fiduciary counsel, or a solicitation to buy or sell any security.
 
 ---
 
 ## 1. Purpose, Architecture & Project 1 / Project 2 Integration
 
-**Portfolio Intelligence AI** unifies two previously separate FIN 439 systems (`IREN-research` corporate valuation and `Project-2` institutional portfolio/mandate management) into a single fail-closed financial decision platform (`app.py`):
+**Dumont AI Advisor** (`Portfolio Intelligence AI — Integrated Corporate Valuation and Portfolio Decision Support`) unifies two previously separate FIN 439 systems—**`IREN-research`** (*IREN Limited (NASDAQ: IREN) — Corporate Finance Valuation & Decision System*) and **`Project-2`** (*Meridian Foundation Reserve — Investment Management Application*)—into a single fail-closed financial decision platform (`app.py`):
 
 - **Deterministic Financial Core (`core/`):**
-  - [`core/models.py`](core/models.py) & [`core/universe.py`](core/universe.py) — Canonical dataclasses and 12-security capability matrix (`IREN`, `AAPL`, `NVDA`, `MSFT`, `COST`, `JPM`, `SPY`, `QQQ`, `ACWI`, `BIL`, `IEF`, `LQD`, `CASH`), enforcing `JPM` commercial-bank FCFF DCF refusal.
+  - [`core/models.py`](core/models.py) & [`core/universe.py`](core/universe.py) — Canonical dataclasses and `12`-security capability matrix (`6` equities: `IREN`, `AAPL`, `NVDA`, `MSFT`, `COST`, `JPM`; `6` ETFs: `SPY`, `QQQ`, `ACWI`, `BIL`, `IEF`, `LQD`; plus `CASH`, `13` total universe entries), enforcing `JPM` commercial-bank FCFF DCF refusal.
   - [`core/market_data.py`](core/market_data.py) — Strict separation of actual unadjusted closing prices vs. total-return series, plus ALFRED/FRED point-in-time macro series (`DGS10 = 5.08%`, `FEDFUNDS = 3.88%`, `CPIAUCSL = 337.476` as of `2026-12-04`).
   - [`core/sec_fundamentals.py`](core/sec_fundamentals.py) — 5-year audited SEC EDGAR XBRL metrics and Graham/Buffett/Burry screens with commercial-bank ratio exclusions for `JPM`.
-  - [`core/corporate_dcf.py`](core/corporate_dcf.py) — Repaired 3-statement FCFF DCF (`IREN`, `AAPL`) using unlevered EBIT taxes, end-to-end CapEx propagation, 5-year balance-sheet articulation checks (`gap <= $0.01M`), `$500.0M` minimum cash reserve enforcement (`IREN`), and multi-driver sensitivity analysis.
-  - [`core/portfolio_engine.py`](core/portfolio_engine.py) & [`core/mandate_engine.py`](core/mandate_engine.py) — Covariance-driven portfolio risk decomposition, CAPM/yield forward estimates (`8.50%` net / `15.03%` volatility / `0.308` Sharpe on default `PI-DEMO-01`), configurable IPS presets, dynamic direct-issuer checks (`AAPL 10.00% > 8.00%`), and explicit `UNAVAILABLE` labeling for ETF look-through (`M7_LOOKTHROUGH_ISSUER`).
+  - [`core/corporate_dcf.py`](core/corporate_dcf.py) — Repaired 3-statement FCFF DCF (`IREN`, `AAPL`) using unlevered EBIT taxes, end-to-end CapEx propagation, 5-year balance-sheet articulation checks (`gap <= $0.01M`), a `$500.0M` minimum-cash modeling constraint (`IREN`), and multi-driver sensitivity analysis.
+  - [`core/portfolio_engine.py`](core/portfolio_engine.py) & [`core/mandate_engine.py`](core/mandate_engine.py) — Covariance-driven portfolio risk decomposition (`15.03%` annualized volatility and `32.42%` IREN modeled variance contribution on baseline `PI-DEMO-01`), CAPM/yield forward estimates (`8.50%` net / `0.308` Forward Sharpe), configurable IPS presets, dynamic direct-issuer checks (`AAPL 10.00% > 8.00%`), and explicit `UNAVAILABLE` labeling for ETF look-through (`M7_LOOKTHROUGH_ISSUER`).
   - [`core/trade_simulator.py`](core/trade_simulator.py) — What-if trade engine (`BUY`, `INCREASE`, `REDUCE`, `SELL`, `REBALANCE`) and external cash-flow / sensitivity simulator (`WITHDRAWAL` via `PROPORTIONAL`, `CASH_FIRST`, or `SELECTED`, plus `CONTRIBUTION` and multi-tier `$50k–$500k` sensitivity) with exact double-entry reconciliation.
   - [`core/market_intel.py`](core/market_intel.py) — Isolated Yahoo Finance quote/news links, SEC EDGAR links, and opt-in `yfinance` headline lookup (strictly separated from the `2026-12-04` point-in-time valuation snapshot).
   - [`core/scenario_bridge.py`](core/scenario_bridge.py) & [`core/committee_demo.py`](core/committee_demo.py) — Cross-component corporate-to-portfolio downside transmission that propagates corporate refusals as `UNAVAILABLE` instead of fabricating partial losses.
@@ -60,7 +60,7 @@ python -m venv .venv
 Copy-Item .env.example .env
 # Edit .env locally to populate GENAI_API_KEY=... (never commit .env)
 
-# 4. Run full automated test suite (50/50 tests, including AppTest welcome/shortcut/conversation checks)
+# 4. Run full automated test suite (52/52 tests, including AppTest welcome/shortcut/conversation/PDF checks)
 .\.venv\Scripts\python.exe run_tests.py
 
 # 5. Run deterministic engine & bridge CLI summary
@@ -77,7 +77,7 @@ Copy-Item .env.example .env
 
 ## 3. Verified Validation & Submission Documentation
 
-- **Automated Test Suite:** `50/50` passing (`run_tests.py`), including regression checks for Dumont welcome gating (`Next ->` / `Home`), pre-widget `on_click` shortcuts, two-state clarification/follow-up orchestration, `$250k` withdrawal / `$100k` contribution reconciliation, UI percentage-point units, transaction-cost-adjusted issuer limits, bounded AI corrective retries, AI dedup cache, and offline deterministic fallback.
+- **Automated Test Suite:** `52/52` passing (`run_tests.py`), including regression checks for Dumont welcome gating (`Next ->` / `Home`), pre-widget `on_click` shortcuts, two-state clarification/follow-up orchestration, `$250k` withdrawal / `$100k` contribution reconciliation, UI percentage-point units, transaction-cost-adjusted issuer limits, bounded AI corrective retries, validator rejection of `$100k`/`$20k` contradictions, `pypdf` PDF reconciliation, AI dedup caching, and offline deterministic fallback.
 - **Rubric Evidence Matrix:** [`docs/rubric-evidence-matrix.md`](docs/rubric-evidence-matrix.md)
 - **Frozen Visible Outputs:** [`visible_output.json`](visible_output.json)
 - **Committee Decision Memo:** [`docs/decision-memo.md`](docs/decision-memo.md)

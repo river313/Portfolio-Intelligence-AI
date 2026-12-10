@@ -9,7 +9,7 @@
 ---
 
 > ### Required Opening Disclosures
-> 1. **AI Use Disclosure:** Portfolio Intelligence AI was built with AI coding assistance (Google Gemini / Antigravity) and integrates **Purdue GenAI Studio (`gpt-oss:120b`)** as a load-bearing qualitative SEC 10-K filing analyst and bounded executive synthesis layer (`ai/corporate_analyst.py`, `ai/portfolio_analyst.py`, `ai/report_generator.py`, guarded by `ai/output_validator.py`). All financial calculations, validation rules, locked AI-off predictions, and final committee judgments belong solely to Elliot Rivera.
+> 1. **AI Use Disclosure:** Dumont AI Advisor (`Portfolio Intelligence AI`) was built by Elliot Rivera with structured multi-tool AI assistance: **ChatGPT** supported architecture planning, analytical reasoning, implementation prompts, documentation review, and quality assurance; **Google Gemini / Antigravity** implemented modular Python code, UI refinements, and automated test suites; and **Purdue GenAI Studio (`gpt-oss:120b`)** serves as the runtime qualitative SEC 10-K filing analyst and synthesis layer (`ai/corporate_analyst.py`, `ai/portfolio_analyst.py`, `ai/report_generator.py`, guarded by `ai/output_validator.py`). Deterministic Python engines (`core/`) compute all portfolio math and valuations, while Elliot Rivera reviewed outputs, ran manual browser walkthroughs, and made the confirmed final committee decisions.
 > 2. **Academic Disclaimer:** This memo is an educational demonstration prepared for FIN 43900 at Purdue University and is **not** investment advice, fiduciary counsel, or an offer to buy or sell securities.
 
 ---
@@ -42,7 +42,8 @@
 
 ### A. Active Portfolio (`PI-DEMO-01`) Risk & Compliance Posture
 - **Mandatory Non-Compliance:** `PI-DEMO-01` is **`NON-COMPLIANT (1 mandatory rule failure(s))`** on `M6_DIRECT_ISSUER_CAP`: `AAPL` at **`10.00%`** exceeds the **`8.00%`** direct single-stock limit (`+$20,000.00` excess).
-- **Hidden Concentration Risk:** Although `IREN` is only **`5.00%`** of portfolio capital (`$50,000`), its `119.84%` monthly annualized volatility drives **`32.42%`** of total portfolio variance (`SPY` `47.83%`, `AAPL` `12.49%`, `IEF` `7.26%`).
+- **Hidden Variance Concentration Risk:** Although `IREN` is only **`5.00%`** of portfolio capital (`$50,000`), its `119.84%` monthly annualized volatility drives **`32.42%` of modeled portfolio variance** (distinct from `15.03%` total portfolio annualized volatility; variance shares: `SPY` `47.83%`, `IREN` `32.42%`, `AAPL` `12.49%`, `IEF` `7.26%`).
+- **Transaction-Cost Implications on `AAPL`:** While pre-fee `AAPL` excess above `8.00%` is `$20,000.00`, selling `$20,000` incurs a `$20` transaction fee (`10 bps`) that reduces post-trade total portfolio value to `$999,980.00`, leaving direct `AAPL` weight at **`8.0002% > 8.00%`** (`M6 FAIL`). Any corrective reduction must therefore be verified in the deterministic trade simulator *with transaction costs and denominator shrinkage* before execution.
 - **ETF Look-Through Audit:** `M7_LOOKTHROUGH_ISSUER` is explicitly **`UNAVAILABLE`** (`SPY` and `IEF` underlying weights are not supplied).
 - **Simulated Addition (`BUY $50,000 IREN` from `CASH`):** Modeled net expected return rises `+1.06 pp` (`8.50%` $\rightarrow$ `9.56%`), **yet** annualized volatility jumps `+5.19 pp` (`15.03%` $\rightarrow$ `20.22%`), Forward Sharpe deteriorates (`0.308` $\rightarrow$ `0.281`), 1-year 95% parametric VaR worsens `+7.48 pp` (`16.22%` $\rightarrow$ `23.70%`), and `IREN` joins `AAPL` in breaching the `8.00%` issuer ceiling (`10.00%`, `+$20,004` excess).
 - **Committee Demo Cross-Component Contradiction (`core/committee_demo.py`):** Even on a `6.0%` (`$60,000`) `IREN` allocation that satisfies an `8.0%` direct issuer cap and lifts expected net return (`7.55%` $\rightarrow$ `8.48%`), portfolio volatility breaches a `13.0%` cap (`11.64%` $\rightarrow$ `16.00%`) and `IREN` Bear operating stress produces a **`-5.96%` (`-$59,544.20`)** portfolio loss from `IREN` alone (`-99.24%` stock shock to `$0.11/sh`).
@@ -56,23 +57,24 @@
 
 ---
 
-## 4. Two-Part Committee Recommendation *(Separating AI-Assisted Analysis from Human Decisions)*
+## 4. Two-Part Committee Recommendation *(Confirmed Final Academic Decisions & Governance Separation)*
 
-### Part 1 — Portfolio Investment Action (`PI-DEMO-01`)
-- **AI-Assisted Analytical Considerations:**
-  1. `PI-DEMO-01` cannot pass mandatory governance while `AAPL` stands at `10.00% > 8.00%`.
-  2. Buying additional `IREN` worsens Sharpe (`-0.027`), raises volatility (`+5.19 pp`), and increases exposure to an equity trading `75%` above its `$8.26/sh` base DCF (`$14.48` actual) whose pro-forma model breaches the `$500M` liquidity floor under `-6 pp` margin / `-8 pp` growth / `1.10x` CapEx stress.
-  3. Rising Treasury yields (`+75 bps` `DGS10`) impose duration losses on `IEF` (`25%` weight, `7.30 yr` effective duration), weakening bond diversification during stagflationary/cost-of-capital shocks.
-- **Confirmed Human Baseline Decision (Locked at `9d5c495`):** **WAIT / DEFER** approving the portfolio in its current state.
-- **Pending Human Portfolio Actions (Awaiting Elliot's Explicit Sign-Off):**
-  - **[Pending Human Decision 1A]:** Whether to rebalance `AAPL` from `10.00%` (`$100,000`) down to `<= 8.00%` (`<= $80,000`) to cure mandatory failure `M6_DIRECT_ISSUER_CAP`.
-  - **[Pending Human Decision 1B]:** Whether to trim or exit the existing `5.00%` (`$50,000`) `IREN` position (which generates `32.42%` of portfolio risk) and configure an explicit `O1_MAX_VOL` ceiling (`<= 13.0%`).
-- **Concrete Reversal Triggers:** Reconsider approval/re-entry only when: (a) `AAPL <= 8.00%` restores mandatory compliance, (b) `IREN` locked hyperscaler contracts/CapEx discipline demonstrate FY2027–FY2031E cash stays `>= $500.0M` under stress and market-to-DCF valuation gap narrows cleanly, and (c) total stressed portfolio loss is computable and `<= 10.0%`.
+### Part 1 — Portfolio Investment Readiness (`PI-DEMO-01`)
+Portfolio investment readiness (**DEFER APPROVAL**) is strictly separated from analytical system readiness (`CONDITIONAL APPROVAL`). Even an accurate decision system must refuse to endorse a non-compliant portfolio.
 
-### Part 2 — System Adoption Action (`Portfolio Intelligence AI`)
-- **System Recommendation (Analytical Assessment):** **CONDITIONAL APPROVAL FOR DECISION-SUPPORT USE** (pending final human walkthrough of the remaining interactive AI workflows).
-- **Evidence Supporting Conditional Approval:**
-  - Deterministic core passes `41/41` automated tests in a clean GitHub clone with `0` `.env`/cache files.
-  - Refusal and guard logic works end-to-end: blocked `JPM` DCF fabrication, blocked FY31E `IREN` liquidity breach (`$282.66M < $500M`) cleanly as `UNAVAILABLE`, enforced human confirmation (`PermissionError` when unconfirmed), and caught a genuine live `gpt-oss:120b` hallucination where the Executive Report claimed `'fully compliant'` on a `NON-COMPLIANT` portfolio (`executive_report` Attempt 1 rejected $\rightarrow$ Attempt 2 corrected to `VALID`).
-- **Pending Human Sign-Off:** Final committee sign-off by **Elliot Rivera** after personal interactive review of the remaining 6 AI features in Chrome and completion of the 3 video walkthroughs.
-- **System Suspension / Reversal Triggers:** Suspend system reliance if live API validation rejections go unrecovered, `as_of_date` snapshots become stale relative to active portfolio dates, or ETF look-through compliance becomes legally mandatory without constituent feeds.
+- **Confirmed Human Committee Portfolio Decisions (Elliot Rivera):**
+  1. **Current Portfolio (`PI-DEMO-01`): `DEFER APPROVAL`.** The `$1,000,000` portfolio cannot be approved while mandatory single-issuer rule `M6_DIRECT_ISSUER_CAP` fails (`AAPL` `10.00% > 8.00%`), ETF look-through (`M7_LOOKTHROUGH_ISSUER`) remains `UNAVAILABLE`, and the locked `IREN` downside stress test produces `UNAVAILABLE` (`O3_SCENARIO_LOSS`) due to the FY2031E `$500.0M` minimum-cash modeling refusal.
+  2. **Apple (`AAPL`): `REDUCE` exposure, subject to a fee-adjusted trade simulation that satisfies the `8%` direct single-issuer ceiling.** *(No exact corrective dollar trade is recommended prior to simulating fee-adjusted post-trade weight, since a naive `$20,000` sale leaves `8.0002% > 8.00%` after `$20` transaction fees; no hypothetical trade has been executed.)*
+  3. **IREN Limited (`IREN`): `HOLD` existing exposure (`5.00%` / `$50,000`); do not increase the position.** Increasing `IREN` by `$50,000` degrades Forward Sharpe (`0.308 -> 0.281`), jumps annualized volatility (`15.03% -> 20.22%`), breaches `M6` (`10.00% > 8.00%`), and adds capital to an equity trading `75%` above its `$8.26/sh` base FCFF DCF whose stressed model breaches the `$500.0M` cash modeling floor (`$282.66M` in FY2031E).
+- **Measurable Reversal Triggers:** Reconsider portfolio approval (or any `IREN` increase) only when:
+  1. A **fee-adjusted trade simulation** reduces direct `AAPL` weight cleanly to `<= 8.00%` (`M6 PASS`) and receives explicit human execution confirmation.
+  2. `IREN` capital expenditure discipline or contracted revenue keeps projected FY2027E–FY2031E ending cash `>= $500.0M` under stress and narrows the market-price vs. intrinsic DCF gap (`$14.48` vs. `$8.26/sh`).
+  3. Pooled ETF constituent data becomes available for `M7_LOOKTHROUGH_ISSUER`, and cross-component portfolio stress loss (`O3_SCENARIO_LOSS`) is computable and `<= 10.0%`.
+
+### Part 2 — Analytical System Readiness (`Dumont AI Advisor / Portfolio Intelligence AI`)
+- **Confirmed Human System Adoption Decision (Elliot Rivera):** **`CONDITIONAL APPROVAL`** **for human-supervised financial decision support—explicitly NOT approved for autonomous investment management or live trade execution.**
+- **Supporting Technical & Validation Evidence:**
+  - Deterministic engines and UI workflows pass `52/52` automated tests (`run_tests.py`, including clean-clone verification with zero `.env` or raw price CSV caches).
+  - Fail-closed behavior holds end-to-end: refuses `JPM` DCF fabrication, propagates FY2031E `IREN` minimum-cash breach (`$282.66M < $500.00M`) cleanly as `UNAVAILABLE`, blocks unconfirmed scenario/trade mutations, rejects simulated `$100k` contribution / unsimulated `$20k` AAPL contradictions (`ai/output_validator.py`), and caught live `gpt-oss:120b` mandate/remediation errors (`Attempt 1 REJECTED -> Attempt 2 VALID`).
+- **System Suspension / Reversal Triggers:** Suspend committee reliance on the software if live AI validation failures go unrecovered without deterministic fallback, `2026-12-04` point-in-time data becomes stale relative to an active decision date without refresh, or regulatory look-through reporting becomes mandatory without constituent feeds.
+- **Pending Capstone Delivery Steps:** Final manual browser verification on the documentation-freeze commit and recording/uploading the three required presentation videos plus transcripts remain pending for Elliot Rivera.
