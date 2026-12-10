@@ -50,7 +50,15 @@ def build_default_demo_portfolio() -> Portfolio:
 
 
 def ensure_session_state() -> None:
-    """Initialize shared portfolio, simulation, stress, AI cache, guided state, and locks."""
+    """Initialize shared portfolio, welcome gate, conversation context, simulation, and cache state."""
+    if "show_welcome" not in st.session_state:
+        st.session_state["show_welcome"] = True
+    if "chat_messages" not in st.session_state:
+        st.session_state["chat_messages"] = []
+    if "conversation_context" not in st.session_state:
+        st.session_state["conversation_context"] = {}
+    if "pending_clarification" not in st.session_state:
+        st.session_state["pending_clarification"] = None
     if "active_portfolio" not in st.session_state:
         st.session_state["active_portfolio"] = build_default_demo_portfolio()
     if "last_trade_impact" not in st.session_state:
@@ -109,9 +117,13 @@ def set_active_portfolio(new_portfolio: Portfolio, preserve_ai: bool = False) ->
 
 
 def reset_new_ai_session() -> None:
-    """Navigate to AI Workspace and reset active composer/guided draft cleanly."""
+    """Clear conversation context and open initial AI Workspace without mutating active_portfolio."""
+    st.session_state["show_welcome"] = False
     st.session_state["nav_section"] = "AI Workspace"
     st.session_state["ws_question_box"] = ""
+    st.session_state["chat_messages"] = []
+    st.session_state["conversation_context"] = {}
+    st.session_state["pending_clarification"] = None
     st.session_state["pending_workflow_intent"] = None
     st.session_state["routed_trade_simulation"] = None
     st.session_state["active_inline_workflow"] = None

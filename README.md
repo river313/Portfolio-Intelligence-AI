@@ -1,10 +1,12 @@
-# Portfolio Intelligence AI — FIN 43900 Capstone
+# Dumont AI Advisor — Portfolio Intelligence AI (FIN 43900 Capstone)
 
 **Student / Lead Analyst:** Elliot Rivera  
 **Course:** FIN 43900 — Applied Financial Modeling & Corporate Valuation (Fall 2026, Purdue University)  
+**Product Identity:** **Dumont AI Advisor** (*"Intelligence behind every investment decision."*)  
+**Academic Project Identity:** **Portfolio Intelligence AI — Integrated Corporate Valuation and Portfolio Decision Support**  
 **Common Analysis Cutoff:** `2026-12-04`  
 **Repository URL:** https://github.com/river313/Portfolio-Intelligence-AI  
-**Frozen Application Baseline:** Tag [`phase3-freeze-6b396e1`](https://github.com/river313/Portfolio-Intelligence-AI/tree/phase3-freeze-6b396e1) (`6b396e1`), Clean-Clone `reportlab` Fix (`2a037b7`), Release Audit Fixes (`2026-12-10`)  
+**Frozen Engine Baseline Tag:** [`phase3-freeze-6b396e1`](https://github.com/river313/Portfolio-Intelligence-AI/tree/phase3-freeze-6b396e1) (`6b396e1`) | Rollback Tag: [`pre-dumont-upgrade-13af63a`](https://github.com/river313/Portfolio-Intelligence-AI/tree/pre-dumont-upgrade-13af63a)  
 **Locked Prediction Commit:** [`9d5c495`](https://github.com/river313/Portfolio-Intelligence-AI/commit/9d5c495b5f903eae48e37fe54f192bd98d8a651b) (`2026-12-08T17:39:36-05:00`)
 
 ---
@@ -29,13 +31,16 @@
   - [`core/market_intel.py`](core/market_intel.py) — Isolated Yahoo Finance quote/news links, SEC EDGAR links, and opt-in `yfinance` headline lookup (strictly separated from the `2026-12-04` point-in-time valuation snapshot).
   - [`core/scenario_bridge.py`](core/scenario_bridge.py) & [`core/committee_demo.py`](core/committee_demo.py) — Cross-component corporate-to-portfolio downside transmission that propagates corporate refusals as `UNAVAILABLE` instead of fabricating partial losses.
 - **Load-Bearing GenAI & Guardrails (`ai/`):**
-  - [`ai/client.py`](ai/client.py) — Bounded-timeout Purdue GenAI Studio client (`20 req/min` rate limiter + Manual Protocol Mode fallback).
+  - [`ai/client.py`](ai/client.py) — Bounded-timeout Purdue GenAI Studio client (`20 req/min` rate limiter + graceful deterministic fallback).
+  - [`ai/orchestrator.py`](ai/orchestrator.py) — Unified two-state conversational orchestrator handling clarification gates, contextual follow-ups, authentic stage progress, deterministic fallbacks (`DETERMINISTIC_FALLBACK`), and session AI deduplication (`ai_call_cache`).
   - [`ai/corporate_analyst.py`](ai/corporate_analyst.py) — Extracts verbatim SEC 10-K risk citations, validates scenario proposals against DCF eligibility, and enforces explicit `human_confirmed=True` execution gating (`execute_confirmed_scenario_proposal()`).
   - [`ai/output_validator.py`](ai/output_validator.py) — Numerical allowlist grounding, filing quote verification, mandate contradiction detection, and stale-state enforcement.
-  - [`ai/portfolio_analyst.py`](ai/portfolio_analyst.py), [`ai/trade_analyst.py`](ai/trade_analyst.py), [`ai/risk_analyst.py`](ai/risk_analyst.py), [`ai/report_generator.py`](ai/report_generator.py), [`ai/workflow_router.py`](ai/workflow_router.py) — Bounded corrective retry (`run_with_bounded_correction`) across all 7 AI workflows.
-- **AI-First Interactive Application (`app.py`, `ui/`):**
-  - 5+2 navigation architecture (`AI Workspace`, `My Portfolio`, `Investment Research`, `Decision Lab`, `Reports`, plus `Methodology & Validation` and `Settings`), guided analytical checklists, native execution progress tracking, and paginated Markdown/PDF exports.
-  - [`dev_dashboard.py`](dev_dashboard.py) preserves the standalone technical inspection view.
+  - [`ai/portfolio_analyst.py`](ai/portfolio_analyst.py), [`ai/trade_analyst.py`](ai/trade_analyst.py), [`ai/risk_analyst.py`](ai/risk_analyst.py), [`ai/report_generator.py`](ai/report_generator.py), [`ai/workflow_router.py`](ai/workflow_router.py) — Bounded corrective retry (`run_with_bounded_correction`) across all AI workflows plus follow-up intent detection.
+- **Dumont AI Advisor User Journey (`app.py`, `ui/`):**
+  - **Minimalist Welcome Entry ([`ui/welcome.py`](ui/welcome.py)):** Full-screen session welcome page (`DUMONT AI ADVISOR`) with centered `Next ->` transition, hidden sidebar until entering workspace, and unobtrusive `Home` return option.
+  - **Two-State `AI Workspace` ([`ui/pages/ai_workspace.py`](ui/pages/ai_workspace.py)):** State A renders prompt composer and `on_click` shortcuts (`Try asking` pills & `Suggested analyses` cards that populate without auto-executing); State B transitions into a chronological `st.chat_message` thread with 8-section financial briefings, inline clarifications, follow-ups, `New Chat`, and explicit portfolio mutation confirmation gates.
+  - **Point-in-Time Signature Caching ([`ui/cache.py`](ui/cache.py)):** Caches immutable `2026-12-04` portfolio analytics (`132.59 ms -> 0.496 ms`), historical series, and DCF valuations keyed strictly on portfolio SHA-256 signature and `as_of_date`.
+  - **Preserved `5+2` Analytical Pages & Technical Inspector:** `AI Workspace`, `My Portfolio`, `Investment Research`, `Decision Lab`, `Reports`, `Methodology & Validation`, `Settings`, plus [`dev_dashboard.py`](dev_dashboard.py).
 
 ---
 
@@ -55,7 +60,7 @@ python -m venv .venv
 Copy-Item .env.example .env
 # Edit .env locally to populate GENAI_API_KEY=... (never commit .env)
 
-# 4. Run full automated offline test suite (46/46 tests)
+# 4. Run full automated test suite (50/50 tests, including AppTest welcome/shortcut/conversation checks)
 .\.venv\Scripts\python.exe run_tests.py
 
 # 5. Run deterministic engine & bridge CLI summary
@@ -72,7 +77,8 @@ Copy-Item .env.example .env
 
 ## 3. Verified Validation & Submission Documentation
 
-- **Automated Test Suite:** `46/46` passing (`run_tests.py`), including regression checks for UI percentage-point units, transaction-cost-adjusted issuer limits, bounded AI corrective retries, `$250k` withdrawal / `$100k` contribution reconciliation, FCFE independent gaps, and AI-first NLP routing.
+- **Automated Test Suite:** `50/50` passing (`run_tests.py`), including regression checks for Dumont welcome gating (`Next ->` / `Home`), pre-widget `on_click` shortcuts, two-state clarification/follow-up orchestration, `$250k` withdrawal / `$100k` contribution reconciliation, UI percentage-point units, transaction-cost-adjusted issuer limits, bounded AI corrective retries, AI dedup cache, and offline deterministic fallback.
+- **Rubric Evidence Matrix:** [`docs/rubric-evidence-matrix.md`](docs/rubric-evidence-matrix.md)
 - **Frozen Visible Outputs:** [`visible_output.json`](visible_output.json)
 - **Committee Decision Memo:** [`docs/decision-memo.md`](docs/decision-memo.md)
 - **Validation, Sensitivity & Live AI Challenge Log:** [`docs/validation-and-ai-use.md`](docs/validation-and-ai-use.md)

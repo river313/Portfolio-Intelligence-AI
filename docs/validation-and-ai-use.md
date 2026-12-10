@@ -160,3 +160,21 @@ Implemented and independently verified before capstone video recording while pre
    - Full offline suite: `46/46` passing (`run_tests.py`).
    - Live Purdue `gpt-oss:120b`: `explain_cash_flow_impact` (`7.988s`, `VALID`), `answer_portfolio_question` (`5.983s`, `VALID`), and `analyze_external_headline` (`5.918s`, `VALID`) all succeeded cleanly without errors.
    - Interactive `AppTest`: verified initial landing, `$250k` clarification, proportional/cash-first recalculations, and error-free navigation across all `5+2` sections (`My Portfolio`, `Investment Research` on `AAPL`/`SPY`, `Decision Lab` `Withdrawals & Cash Flows`, `Reports`, `Methodology & Validation`, `Settings`).
+
+
+---
+
+## 9. Dumont AI Advisor Two-State Upgrade, Caching & Cold-Run Verification (`2026-12-10`)
+
+Rollback checkpoint tag `pre-dumont-upgrade-13af63a` was preserved prior to upgrading the user experience into **Dumont AI Advisor** (*"Intelligence behind every investment decision."*), retaining `Portfolio Intelligence AI` academic provenance, all deterministic engines, and `docs/locked-changed-input-record.md`:
+
+1. **Welcome Entry & Two-State Conversation (`ui/welcome.py`, `ui/pages/ai_workspace.py`, `app.py`):**
+   - Added session-gated welcome screen (`Next ->` enters `AI Workspace`, hides sidebar before entry, unobtrusive `Home` returns cleanly).
+   - Split `AI Workspace` into State A (`on_click` prompt shortcuts populating `ws_question_box` without auto-execution) and State B (`st.chat_message` thread with 8-section briefings, inline clarification buttons, contextual follow-ups, `New Chat`, and explicit portfolio mutation gates).
+2. **Unified Orchestrator, Authentic Fallbacks & Latency (`ai/orchestrator.py`, `ui/cache.py`):**
+   - `cached_analyze_portfolio` reduced repeat deterministic evaluation time from **`132.59 ms`** uncached to **`0.496 ms`** cached (`~267x` faster).
+   - Live Purdue `gpt-oss:120b` orchestrator runs passed `LIVE_API` + `VALID` (`errs=[]`): `WITHDRAWAL_SIM` `$250k` Proportional (`1.344s` engine / `17.803s` total), `TRADE_SIMULATION` `SELL $50k AAPL` (`0.364s` engine / `21.054s` total), and `CORPORATE_AND_PORTFOLIO` `IREN` (`0.076s` engine / `17.907s` total); identical repeated query hit session AI dedup cache in `1.413s` (`cached=True`).
+   - When `GENAI_API_KEY` is absent or the endpoint fails, `ai_status["mode"]` explicitly reports **`DETERMINISTIC_FALLBACK`** (never mislabeled `LIVE_API`).
+3. **Genuine Cold-Start Finding (`no .env`, `no data/cache/`):**
+   - On an isolated clean copy without gitignored local Yahoo Finance CSVs (`data/cache/`), `PI-DEMO-01` `$250k` proportional withdrawal reconciles identically to `2` decimal places for post-value (`$749,774.80`), transaction cost (`$225.20`), net return (`8.50%`), and volatility (`15.03%`), while annualized expected dollar gain reads **`$63,744.53`** (vs. **`$63,745.23`** with full float64 local CSVs, `$0.70` / `0.0011%` difference from 4-decimal CAPM beta rounding in `price_methodology_audit.json`).
+   - Rubric Evidence Matrix added at [`docs/rubric-evidence-matrix.md`](rubric-evidence-matrix.md).

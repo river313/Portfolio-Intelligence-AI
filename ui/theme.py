@@ -18,8 +18,8 @@ COLORS = {
     "bg_elevated_hover": "#263348",
     "border": "rgba(148, 163, 184, 0.18)",
     "border_strong": "rgba(148, 163, 184, 0.30)",
-    "accent": "#3B82F6",
-    "accent_hover": "#2563EB",
+    "accent": "#4F7CAC",
+    "accent_hover": "#3B82F6",
     "text_primary": "#F8FAFC",
     "text_secondary": "#94A3B8",
     "text_muted": "#CBD5E1",
@@ -280,6 +280,13 @@ def inject_theme() -> None:
         border: 1px solid {COLORS["border"]};
         border-radius: 8px;
         padding: 0.75rem 0.9rem;
+      }}
+      [data-testid="stChatMessage"] {{
+        background-color: {COLORS["bg_surface"]};
+        border: 1px solid {COLORS["border"]};
+        border-radius: 12px;
+        padding: 0.85rem 1.05rem;
+        margin-bottom: 0.75rem;
       }}
     </style>
     """

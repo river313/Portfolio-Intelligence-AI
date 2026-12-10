@@ -92,10 +92,14 @@ def _default_dcf_ticker(portfolio: Portfolio) -> str:
     return held[0] if held else "IREN"
 
 
-def parse_cash_flow_intent(query: str, portfolio: Portfolio) -> Optional[Dict[str, Any]]:
+def parse_cash_flow_intent(
+    query: str,
+    portfolio: Portfolio,
+    conversation_context: Optional[Dict[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
     """
-    Detect external portfolio cash flow queries (withdrawals / deposits) without touching
-    single-security buys/sells like 'buy $50,000 of IREN'.
+    Detect external portfolio cash flow queries (withdrawals / deposits), including
+    contextual follow-ups like 'What if I withdraw only $100,000 instead?'.
     """
     q = (query or "").strip()
     if not q:
@@ -106,9 +110,7 @@ def parse_cash_flow_intent(query: str, portfolio: Portfolio) -> Optional[Dict[st
     has_withdraw = any(kw in q_up for kw in ("WITHDRAW", "WITHDRAWAL", "TAKE OUT", "PULL OUT", "CASH OUT", "REDEMPTION"))
     has_contrib = any(kw in q_up for kw in ("ADD ", "DEPOSIT", "CONTRIBUTE", "CONTRIBUTION", "PUT IN"))
 
-    # Distinguish "add $50,000 of/to IREN" (single-stock buy) from "add $100,000 to my portfolio"
     if has_contrib and not has_withdraw and tickers and any(prep in q_up for prep in (f" OF {tickers[0]}", f" TO {tickers[0]}", f" IN {tickers[0]}", f" {tickers[0]}")):
-        # Single-security add belongs to trade simulator unless user explicitly says contribution across portfolio
         if not any(w in q_up for w in ("CONTRIBUTION", "CONTRIBUTE", "DEPOSIT", "PORTFOLIO")):
             return None
 
@@ -128,6 +130,13 @@ def parse_cash_flow_intent(query: str, portfolio: Portfolio) -> Optional[Dict[st
             funding_method = "CASH_FIRST"
         elif any(kw in q_up for kw in ("SELECT", "SPECIFIC HOLDING", "CHOOSE HOLDING")) or tickers:
             funding_method = "SELECTED"
+        elif (
+            conversation_context
+            and conversation_context.get("last_flow_type") == "WITHDRAWAL"
+            and conversation_context.get("last_funding_method") in ("PROPORTIONAL", "CASH_FIRST")
+            and any(kw in q_up for kw in ("ONLY ", "INSTEAD", "WHAT IF I WITHDRAW", "CHANGE THAT TO", "MAKE IT"))
+        ):
+            funding_method = str(conversation_context["last_funding_method"])
     else:
         if any(kw in q_up for kw in ("HOLD AS CASH", "KEEP AS CASH", "IN CASH", "AS CASH", "CASH ONLY")):
             funding_method = "CASH"
@@ -135,6 +144,13 @@ def parse_cash_flow_intent(query: str, portfolio: Portfolio) -> Optional[Dict[st
             funding_method = "PROPORTIONAL"
         elif any(kw in q_up for kw in ("SELECT", "ALLOCATE TO", "SPLIT BETWEEN")):
             funding_method = "SELECTED"
+        elif (
+            conversation_context
+            and conversation_context.get("last_flow_type") == "CONTRIBUTION"
+            and conversation_context.get("last_funding_method") in ("CASH", "PROPORTIONAL")
+            and any(kw in q_up for kw in ("ONLY ", "INSTEAD"))
+        ):
+            funding_method = str(conversation_context["last_funding_method"])
 
     missing_fields: List[str] = []
     if amount is None or amount <= 0:
@@ -146,13 +162,13 @@ def parse_cash_flow_intent(query: str, portfolio: Portfolio) -> Optional[Dict[st
     if flow_type == "WITHDRAWAL" and "funding_method" in missing_fields:
         amt_label = f"${amount:,.0f}" if amount else "this withdrawal"
         clarification_q = (
-            f"How would you like to fund {amt_label}: proportional liquidation across all holdings & cash, "
-            "using available cash first, or selecting specific holdings?"
+            f"How should {amt_label} be funded? Because the liquidation method changes cash, tax/fee drag, and portfolio risk: "
+            "Proportional across all holdings & cash, Cash-First, or Selected holdings."
         )
     elif flow_type == "CONTRIBUTION" and "funding_method" in missing_fields:
         amt_label = f"${amount:,.0f}" if amount else "this contribution"
         clarification_q = (
-            f"How would you like to allocate {amt_label}: keep in cash, invest proportionally at current portfolio weights, "
+            f"How would you like to allocate {amt_label}: retain as cash, invest proportionally at current weights, "
             "or allocate across selected securities?"
         )
 
@@ -161,6 +177,9 @@ def parse_cash_flow_intent(query: str, portfolio: Portfolio) -> Optional[Dict[st
         "flow_type": flow_type,
         "amount": amount,
         "funding_method": funding_method,
+        "reused_prior_method": funding_method is not None and not any(
+            kw in q_up for kw in ("PROPORTIONAL", "PRO-RATA", "CASH FIRST", "CASH-FIRST", "SELECT", "IN CASH")
+        ),
         "referenced_tickers": tickers,
         "missing_fields": missing_fields,
         "clarification_needed": len(missing_fields) > 0,
@@ -358,19 +377,36 @@ def detect_analytical_workflow_route(
     query: str,
     portfolio: Portfolio,
     allow_llm_fallback: bool = False,
+    conversation_context: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Classify any natural-language user prompt into the appropriate guided workspace route.
-    Preserves strict backward compatibility with Phase 3C routing tests while adding
-    cash-flow withdrawals/contributions, macro rate shocks, combined corporate+portfolio,
-    and executive report routing.
+    Supports contextual follow-ups (method comparison, revised withdrawal sizes, volatility/gain
+    follow-up questions) while preserving strict backward compatibility.
     """
     q = (query or "").strip()
     q_up = q.upper()
     tickers = _find_tickers(q_up)
+    ctx_in = conversation_context or {}
+
+    # 0. Contextual withdrawal comparison follow-up ("Compare that with cash-first", "Compare with proportional")
+    if (
+        ctx_in.get("last_flow_type") == "WITHDRAWAL"
+        and ctx_in.get("last_amount")
+        and any(kw in q_up for kw in ("COMPARE", "VS", "VERSUS"))
+        and any(kw in q_up for kw in ("CASH-FIRST", "CASH FIRST", "PROPORTIONAL"))
+    ):
+        amt, mode = _extract_dollar_or_share_amount(q)
+        cmp_amt = float(amt) if (amt and mode == "dollars") else float(ctx_in["last_amount"])
+        return {
+            "route": "WITHDRAWAL_COMPARE",
+            "amount": cmp_amt,
+            "ticker": None,
+            "summary": f"Compare Proportional vs. Cash-First Withdrawal (${cmp_amt:,.0f})",
+        }
 
     # 1. Explicit cash flow request (withdrawal / deposit)
-    cf = parse_cash_flow_intent(q, portfolio)
+    cf = parse_cash_flow_intent(q, portfolio, conversation_context=ctx_in)
     if cf is not None:
         route_name = "WITHDRAWAL_SIM" if cf["flow_type"] == "WITHDRAWAL" else "CONTRIBUTION_SIM"
         return {
@@ -380,7 +416,18 @@ def detect_analytical_workflow_route(
             "summary": cf["summary"],
         }
 
-    # 2. Actionable single-security trade simulation
+    # 2. Contextual explanation follow-up ("Why did volatility increase?", "How would this affect my annual expected gain?")
+    if ctx_in.get("last_summary") and (
+        any(kw in q_up for kw in ("WHY DID VOLATILITY", "WHY DID RISK", "WHY DID EXPECTED", "HOW WOULD THIS AFFECT", "AFFECT MY ANNUAL EXPECTED GAIN", "WHY DID THAT"))
+        or (q_up.startswith(("WHY DID", "HOW WOULD THIS")) and not tickers)
+    ):
+        return {
+            "route": "CONTEXT_FOLLOWUP_QA",
+            "ticker": tickers[0] if tickers else ctx_in.get("last_ticker"),
+            "summary": "Contextual explanation of the most recent simulation or metric change",
+        }
+
+    # 3. Actionable single-security trade simulation
     trade = parse_trade_workflow_intent(q, portfolio)
     if trade is not None:
         return {
@@ -390,7 +437,7 @@ def detect_analytical_workflow_route(
             "summary": trade["summary"],
         }
 
-    # 3. Structured macro / rate stress shock (e.g. "+100 basis points")
+    # 4. Structured macro / rate stress shock (e.g. "+100 basis points")
     stress = parse_stress_workflow_intent(q, portfolio)
     if stress is not None:
         return {
@@ -400,7 +447,7 @@ def detect_analytical_workflow_route(
             "summary": stress["summary"],
         }
 
-    # 4. Executive report generation
+    # 5. Executive report generation
     if any(
         kw in q_up
         for kw in (
@@ -417,10 +464,10 @@ def detect_analytical_workflow_route(
             "summary": "Generate a complete 12-section Executive Portfolio Report.",
         }
 
-    # 5. Combined Corporate Valuation + Portfolio Impact (e.g. "Analyze IREN's valuation and its impact on my portfolio")
+    # 6. Combined Corporate Valuation + Portfolio Impact (e.g. "Analyze IREN's valuation and its impact on my portfolio" or "How does IREN's valuation affect my portfolio?")
     if (
         tickers
-        and any(kw in q_up for kw in ("VALUATION", "INTRINSIC", "DCF", "IMPACT"))
+        and any(kw in q_up for kw in ("VALUATION", "INTRINSIC", "DCF", "IMPACT", "AFFECT"))
         and "PORTFOLIO" in q_up
     ):
         return {
@@ -429,7 +476,7 @@ def detect_analytical_workflow_route(
             "summary": f"Corporate Valuation & Portfolio Impact Analysis for {tickers[0]}",
         }
 
-    # 6. Corporate research focus when a company is named for deep valuation/10-K/filings/drivers
+    # 7. Corporate research focus when a company is named for deep valuation/10-K/filings/drivers
     if tickers and any(
         kw in q_up
         for kw in ("RESEARCH", "VALUATION", "INTRINSIC", "10-K", "FILING", "DCF", "FAIR VALUE", "OPERATING DRIVER", "FUNDAMENTAL")

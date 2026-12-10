@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 import streamlit as st
 
 from ai.client import get_ai_config
-from core.portfolio_engine import analyze_portfolio
+from ui.cache import cached_analyze_portfolio
 from ui.formatting import fmt_currency, fmt_pct
 from ui.pages import (
     ai_workspace,
@@ -39,6 +39,7 @@ from ui.state import (
     reset_new_ai_session,
 )
 from ui.theme import COLORS, inject_theme
+from ui.welcome import DUMONT_MONOGRAM_SVG, render_welcome
 
 PAGE_DISPATCH = {
     "AI Workspace": ai_workspace.render,
@@ -75,10 +76,14 @@ def _render_nav_group(items: list[str], active_section: str) -> None:
                 st.rerun()
 
 
+def _go_home() -> None:
+    st.session_state["show_welcome"] = True
+
+
 def render_sidebar() -> str:
     """Render modern desktop AI productivity sidebar with 5 primary + 2 secondary sections."""
     active_p = st.session_state["active_portfolio"]
-    analytics = analyze_portfolio(active_p)
+    analytics = cached_analyze_portfolio(active_p)
     ai_cfg = get_ai_config()
     active_sec = st.session_state.get("nav_section", PRIMARY_NAV_SECTIONS[0])
 
@@ -86,19 +91,24 @@ def render_sidebar() -> str:
         st.markdown(
             f"""
             <div style="display:flex;align-items:center;gap:0.65rem;padding:0.15rem 0 0.85rem 0;">
-              <div style="width:32px;height:32px;border-radius:8px;background:{COLORS['accent']};display:flex;align-items:center;justify-content:center;font-weight:700;color:#FFFFFF;font-size:0.9rem;">PI</div>
+              <div style="width:32px;height:32px;border-radius:8px;background:#0F172A;border:1px solid #4F7CAC;display:flex;align-items:center;justify-content:center;font-weight:700;color:#E2E8F0;font-size:0.95rem;letter-spacing:0.04em;">D</div>
               <div>
-                <div style="font-size:1.0rem;font-weight:700;color:{COLORS['text_primary']};line-height:1.1;">Intelligence</div>
-                <div style="font-size:0.70rem;letter-spacing:0.08em;text-transform:uppercase;color:{COLORS['text_secondary']};">Portfolio AI</div>
+                <div style="font-size:1.0rem;font-weight:700;color:{COLORS['text_primary']};line-height:1.1;">Dumont</div>
+                <div style="font-size:0.68rem;letter-spacing:0.08em;text-transform:uppercase;color:{COLORS['text_secondary']};">AI Advisor</div>
               </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        if st.button("New AI Analysis", icon=":material/add:", type="primary", key="nav_new_analysis", use_container_width=True):
-            reset_new_ai_session()
-            st.rerun()
+        st.button(
+            "New Chat",
+            icon=":material/add_comment:",
+            type="primary",
+            key="nav_new_analysis",
+            on_click=reset_new_ai_session,
+            use_container_width=True,
+        )
 
         st.markdown('<div class="pi-section-label">Workspace</div>', unsafe_allow_html=True)
         _render_nav_group(PRIMARY_NAV_SECTIONS, active_sec)
@@ -135,18 +145,23 @@ def render_sidebar() -> str:
 
         st.divider()
         _render_nav_group(SECONDARY_NAV_SECTIONS, active_sec)
+        st.button("Home", icon=":material/home:", key="nav_home_btn", on_click=_go_home, use_container_width=True)
 
     return st.session_state.get("nav_section", PRIMARY_NAV_SECTIONS[0])
 
 
 def main() -> None:
     st.set_page_config(
-        page_title="Portfolio Intelligence AI",
+        page_title="Dumont AI Advisor — Portfolio Intelligence AI",
         layout="wide",
         initial_sidebar_state="expanded",
     )
     inject_theme()
     ensure_session_state()
+
+    if st.session_state.get("show_welcome", True):
+        render_welcome()
+        return
 
     section = render_sidebar()
     handler = PAGE_DISPATCH.get(section, ai_workspace.render)
