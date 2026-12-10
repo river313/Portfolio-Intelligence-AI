@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from ai.client import TransportFn, call_genai_chat, ingest_manual_protocol_response
+from ai.client import TransportFn
 from ai.context_builder import build_trade_context, compute_portfolio_signature
 from ai.output_validator import validate_ai_response
+from ai.portfolio_analyst import run_with_bounded_correction
 from ai.prompts import trade_analysis_prompts
 from core.models import Portfolio
 from core.trade_simulator import TradeImpact
@@ -28,17 +29,24 @@ def generate_trade_analysis(
     ctx = build_trade_context(impact)
     sys_p, usr_p = trade_analysis_prompts(ctx)
 
-    if manual_raw_response is not None:
-        env = ingest_manual_protocol_response(manual_raw_response)
-    else:
-        env = call_genai_chat(sys_p, usr_p, model=model, transport_fn=transport_fn)
-
-    val = validate_ai_response(
+    env, val, audit = run_with_bounded_correction(
         "trade_analysis",
-        env,
+        sys_p,
+        usr_p,
         ctx,
-        active_portfolio_signature=compute_portfolio_signature(active_portfolio) if active_portfolio else None,
+        model,
+        manual_raw_response,
+        transport_fn,
     )
+    if active_portfolio is not None:
+        active_sig = compute_portfolio_signature(active_portfolio)
+        if active_sig != ctx["portfolio_signature"]:
+            val = validate_ai_response(
+                "trade_analysis",
+                env,
+                ctx,
+                active_portfolio_signature=active_sig,
+            )
     return {
         "task_type": "trade_analysis",
         "portfolio_signature": ctx["portfolio_signature"],
@@ -46,4 +54,5 @@ def generate_trade_analysis(
         "validation": val,
         "context": ctx,
         "manual_prompt_bundle": env.manual_prompt_bundle,
+        "corrective_audit": audit,
     }

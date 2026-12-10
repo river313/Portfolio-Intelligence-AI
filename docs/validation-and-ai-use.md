@@ -116,4 +116,22 @@ Executed live against `https://genai.rcac.purdue.edu/api` (`model = gpt-oss:120b
 
 1. **ETF Look-Through (`M7_LOOKTHROUGH_ISSUER`):** Constituent weights remain `UNAVAILABLE`; committee cannot verify total economic exposure to `AAPL` inside `SPY` without external ETF holdings data.
 2. **High `IREN` Terminal-Value & Liquidity Sensitivity:** Over `100%` of base EV rests on terminal value, and severe growth/CapEx shocks violate the `$500M` cash covenant.
-3. **Interactive Human Chrome Review Remaining:** Author tested Portfolio Analyst (`e8c0aef`), Generate Analysis, and Executive Portfolio Report (`11843ee`) in Chrome; interactive human walkthrough of the remaining 6 AI views plus video recordings remain open after Phase 4C.
+3. **Interactive Human Chrome Review Remaining:** Author tested Portfolio Analyst (`e8c0aef`), Generate Analysis, and Executive Portfolio Report (`11843ee`) in Chrome; interactive human walkthrough of the remaining 6 AI views plus video recordings remain open.
+
+---
+
+## 7. Final Release Audit & Independent Verification (`2026-12-10`)
+
+Before final submission, an independent mathematical, UI, live-AI, and documentation audit verified all calculations against raw source snapshots and surfaced four concrete bugs that were fixed and regression-tested (`43/43` automated tests passing) without modifying any historical Locked Changed-Input Record predictions or engine conventions:
+
+1. **UI Revenue Growth Shift Unit Conversion (`ui/pages/decision_lab.py`, `ui/pages/research.py`, `ui/pages/risk_center.py`):**
+   - *Defect:* The `Revenue Growth Shift (pp)` widget accepted percentage points (e.g., `-5.0` for `-5 pp`) but passed the raw value without `/ 100.0` into decimal engine inputs (`revenue_growth_shift_pp` / `revenue_growth_shift`), amplifying UI growth shocks by `100x` (`-500%` clamped to `-50%`).
+   - *Fix & Verification:* Converted `float(rev_shift) / 100.0` consistently with margin and WACC inputs; verified Decision Lab stress `-5.0 pp` matches decimal `-0.05` (`IREN` Bear `$0.11/sh`). *(Note: did not affect the Locked Changed-Input Record, which passed `-0.08` directly in Python.)*
+2. **Corrective Single-Issuer Precision (`core/mandate_engine.py`):**
+   - *Defect:* `evaluate_mandate()` read 2-decimal rounded `max_direct_issuer_pct`, causing `SELL $20,000 AAPL` on `PI-DEMO-01` (leaving `$80,000 / $999,980 = 8.0002% > 8.00%` due to the `$20` transaction cost) to round to `8.00` and falsely pass `M6_DIRECT_ISSUER_CAP`.
+   - *Fix & Verification:* Updated `M6` to evaluate exact unrounded direct issuer exposure (`$80,000 / $999,980 = 8.0002%` now properly reports `FAIL`, while `$20,010` sell reports `PASS`), verified by `test_corrective_sell_accounts_for_transaction_costs_and_unrounded_weight`.
+3. **Bounded `1/1` Corrective Retry Parity (`ai/trade_analyst.py`, `ai/risk_analyst.py`):**
+   - *Defect:* During the `2026-12-10` live `gpt-oss:120b` retest, `AI Risk & Stress Analyst` emitted an unverified `'$40,000'` example and remained single-shot `REJECTED` because `generate_trade_analysis`, `generate_stress_analysis`, and `generate_critical_review` lacked `run_with_bounded_correction()`.
+   - *Fix & Verification:* Routed Features 3, 4, and 5 through `run_with_bounded_correction()` without weakening validation; post-fix live retest on `gpt-oss:120b` passed `LIVE_API` + `VALID` (`8.905s`).
+4. **Submission Manifest GitHub Link Format (`project-submission-manifest.csv`):**
+   - Updated every repository artifact's `location_or_url` from a local relative path to a full permanent GitHub URL (`https://github.com/river313/Portfolio-Intelligence-AI/...`) per the official capstone instructions, keeping Videos 1–3 and Transcripts 1–3 marked `Pending`.

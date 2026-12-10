@@ -4,7 +4,7 @@
 **Course:** FIN 43900 — Applied Financial Modeling & Corporate Valuation (Fall 2026, Purdue University)  
 **Common Analysis Cutoff:** `2026-12-04`  
 **Repository URL:** https://github.com/river313/Portfolio-Intelligence-AI  
-**Frozen Application Baseline:** Tag [`phase3-freeze-6b396e1`](https://github.com/river313/Portfolio-Intelligence-AI/tree/phase3-freeze-6b396e1) (`6b396e1`) + Clean-Clone `reportlab` Fix (`2a037b7`)  
+**Frozen Application Baseline:** Tag [`phase3-freeze-6b396e1`](https://github.com/river313/Portfolio-Intelligence-AI/tree/phase3-freeze-6b396e1) (`6b396e1`), Clean-Clone `reportlab` Fix (`2a037b7`), Release Audit Fixes (`2026-12-10`)  
 **Locked Prediction Commit:** [`9d5c495`](https://github.com/river313/Portfolio-Intelligence-AI/commit/9d5c495b5f903eae48e37fe54f192bd98d8a651b) (`2026-12-08T17:39:36-05:00`)
 
 ---
@@ -54,7 +54,7 @@ python -m venv .venv
 Copy-Item .env.example .env
 # Edit .env locally to populate GENAI_API_KEY=... (never commit .env)
 
-# 4. Run full automated offline test suite (41/41 tests)
+# 4. Run full automated offline test suite (43/43 tests)
 .\.venv\Scripts\python.exe run_tests.py
 
 # 5. Run deterministic engine & bridge CLI summary
@@ -71,7 +71,7 @@ Copy-Item .env.example .env
 
 ## 3. Verified Validation & Submission Documentation
 
-- **Automated Test Suite:** `41/41` passing in clean GitHub clone (`run_tests.py`, `12.801s`) with zero `.env` or raw `data/cache/prices/`.
+- **Automated Test Suite:** `43/43` passing (`run_tests.py`), including regression checks for UI percentage-point units, transaction-cost-adjusted issuer limits, and bounded AI corrective retries.
 - **Frozen Visible Outputs:** [`visible_output.json`](visible_output.json)
 - **Committee Decision Memo:** [`docs/decision-memo.md`](docs/decision-memo.md)
 - **Validation, Sensitivity & Live AI Challenge Log:** [`docs/validation-and-ai-use.md`](docs/validation-and-ai-use.md)

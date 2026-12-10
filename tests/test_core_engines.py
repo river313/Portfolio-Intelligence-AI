@@ -200,6 +200,19 @@ class TestCoreEnginesAndIntegration(unittest.TestCase):
             self.assertTrue(demo["trade_impact"].reconciliation_ok)
             self.assertTrue(demo["bridge_comparison"]["post_stress"]["corporate_validation_passed"])
 
+    def test_corrective_sell_accounts_for_transaction_costs_and_unrounded_weight(self) -> None:
+        from ui.state import build_default_demo_portfolio
+        base = build_default_demo_portfolio()
+        # Selling exact pre-trade $20,000 AAPL excess leaves $80,000 / $999,980 = 8.00016% > 8.00%
+        t_exact_20k = simulate_trade(base, "SELL", "AAPL", amount=20_000.0, amount_mode="dollars")
+        m6_20k = next(r for r in t_exact_20k.post_mandate["rules"] if r["rule_id"] == "M6_DIRECT_ISSUER_CAP")
+        self.assertEqual(m6_20k["status"], "FAIL")
+
+        # Selling $20,010 brings AAPL below 8.00% after $20.01 tx cost
+        t_clear = simulate_trade(base, "SELL", "AAPL", amount=20_010.0, amount_mode="dollars")
+        m6_clear = next(r for r in t_clear.post_mandate["rules"] if r["rule_id"] == "M6_DIRECT_ISSUER_CAP")
+        self.assertEqual(m6_clear["status"], "PASS")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

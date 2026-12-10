@@ -652,6 +652,89 @@ class TestPhase3UIAndExtensions(unittest.TestCase):
         with self.assertRaises(PermissionError):
             execute_confirmed_scenario_proposal(p, proposal, human_confirmed=False)
 
+    def test_ui_pp_to_decimal_conversion_and_stress_bounded_retry(self) -> None:
+        from ai.risk_analyst import generate_stress_analysis
+        from core.portfolio_engine import analyze_portfolio
+        from ui.pages import decision_lab
+
+        p = build_default_demo_portfolio()
+        an = analyze_portfolio(p)
+
+        # Bare-mode check: Decision Lab Stress UI rev_shift (-5.0 pp) converts to decimal -0.05
+        fake_ss = _SessionDict(
+            {
+                "active_portfolio": p,
+                "ai_results": {},
+                "ai_in_flight": False,
+                "last_trade_impact": None,
+                "last_stress_scenario": None,
+                "last_stress_result": None,
+                "decision_lab_workflow": "Stress-test my portfolio",
+                "dl_rc_checklist": ["Volatility", "Stress scenarios", "Risk contribution", "Concentration"],
+                "dl_rc_target_tkr": "IREN",
+                "dl_rc_label": "Bear PP Unit Test",
+                "dl_rc_use_gm": True,
+                "dl_rc_gm": 65.0,
+                "dl_rc_rev": -5.0,
+                "dl_rc_capex": 1.05,
+                "dl_rc_bps": 0,
+                "dl_rc_eq": 0.0,
+                "dl_rc_inc_ai": False,
+            }
+        )
+
+        def _fake_num(label, *args, **kwargs):
+            key = kwargs.get("key", "")
+            return fake_ss.get(key, kwargs.get("value", 0.0))
+
+        def _fake_btn(label, *args, **kwargs):
+            return kwargs.get("key") == "dl_rc_run_btn"
+
+        with (
+            patch("streamlit.session_state", fake_ss),
+            patch.object(decision_lab.st, "number_input", side_effect=_fake_num),
+            patch.object(decision_lab.st, "button", side_effect=_fake_btn),
+            patch.object(decision_lab.st, "selectbox", side_effect=lambda *a, **kw: "IREN"),
+            patch.object(decision_lab.st, "text_input", side_effect=lambda *a, **kw: "Bear PP Unit Test"),
+            patch.object(decision_lab.st, "checkbox", side_effect=lambda *a, **kw: kw.get("key") == "dl_rc_use_gm"),
+        ):
+            decision_lab._render_stress_workflow(p, an)
+
+        self.assertIsNotNone(fake_ss["last_stress_scenario"])
+        self.assertAlmostEqual(fake_ss["last_stress_scenario"].revenue_growth_shift_pp, -0.05, places=6)
+        self.assertTrue(fake_ss["last_stress_result"]["corporate_validation_passed"])
+        self.assertAlmostEqual(fake_ss["last_stress_result"]["corporate_shocked_price_floor"], 0.11, places=2)
+
+        # Verify generate_stress_analysis uses bounded 1/1 corrective retry
+        scen = fake_ss["last_stress_scenario"]
+        s_res = fake_ss["last_stress_result"]
+        calls = {"n": 0}
+        bad_payload = {
+            "risk_drivers_summary": "IREN loss is $40,000 fabricated.",
+            "corporate_to_portfolio_transmission": "Test.",
+            "interest_rate_sensitivity": "Test.",
+            "binding_mandate_constraints": ["M6 FAIL"],
+            "reversal_conditions": ["Test."],
+            "beginner_takeaway": "Test.",
+        }
+        good_payload = {
+            "risk_drivers_summary": "IREN represents 5.00% of weight and 32.42% of risk.",
+            "corporate_to_portfolio_transmission": f"Portfolio impact is ${abs(s_res['portfolio_dollar_impact']):,.2f}.",
+            "interest_rate_sensitivity": "DGS10 unchanged.",
+            "binding_mandate_constraints": ["AAPL 10.00% > 8.00%"],
+            "reversal_conditions": ["Trim AAPL."],
+            "beginner_takeaway": "Volatile equities drive losses.",
+        }
+
+        def _retry_transport(u, h, b, t):
+            calls["n"] += 1
+            return {"choices": [{"message": {"content": json.dumps(bad_payload if calls["n"] == 1 else good_payload)}}]}
+
+        out = generate_stress_analysis(p, scen, s_res, transport_fn=_retry_transport)
+        self.assertTrue(out["validation"].is_valid)
+        self.assertTrue(out["corrective_audit"]["attempted"])
+        self.assertTrue(out["corrective_audit"]["recovered"])
+
 
 if __name__ == "__main__":
     unittest.main()

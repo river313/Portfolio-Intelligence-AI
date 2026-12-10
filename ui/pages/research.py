@@ -128,7 +128,7 @@ def render() -> None:
 
             custom_assump = {
                 "gross_margin": gm_val / 100.0,
-                "revenue_growth_shift": rev_shift,
+                "revenue_growth_shift": float(rev_shift) / 100.0,
                 "capex_multiplier": capex_mult,
             }
             try:

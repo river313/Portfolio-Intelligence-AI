@@ -93,7 +93,7 @@ def render() -> None:
                 label=scen_label.strip() or f"{target_tkr} Stress",
                 target_ticker=target_tkr,
                 gross_margin_override=(gm_pct / 100.0) if use_gm_ovr else None,
-                revenue_growth_shift_pp=float(rev_shift),
+                revenue_growth_shift_pp=float(rev_shift) / 100.0,
                 capex_multiplier=float(capex_mult),
                 dgs10_shift_bps=float(dgs10_bps),
                 equity_market_shock_pct=float(eq_shock) / 100.0,

@@ -10,13 +10,12 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from ai.client import TransportFn, call_genai_chat, ingest_manual_protocol_response
+from ai.client import TransportFn
 from ai.context_builder import (
     build_critical_review_context,
     build_stress_context,
-    compute_portfolio_signature,
 )
-from ai.output_validator import validate_ai_response
+from ai.portfolio_analyst import run_with_bounded_correction
 from ai.prompts import critical_review_prompts, risk_analysis_prompts
 from core.models import Portfolio, ScenarioDefinition
 from core.trade_simulator import TradeImpact
@@ -34,16 +33,14 @@ def generate_stress_analysis(
     ctx = build_stress_context(portfolio, scenario, stress_result)
     sys_p, usr_p = risk_analysis_prompts(ctx)
 
-    if manual_raw_response is not None:
-        env = ingest_manual_protocol_response(manual_raw_response)
-    else:
-        env = call_genai_chat(sys_p, usr_p, model=model, transport_fn=transport_fn)
-
-    val = validate_ai_response(
+    env, val, audit = run_with_bounded_correction(
         "stress_analysis",
-        env,
+        sys_p,
+        usr_p,
         ctx,
-        active_portfolio_signature=compute_portfolio_signature(portfolio),
+        model,
+        manual_raw_response,
+        transport_fn,
     )
     return {
         "task_type": "stress_analysis",
@@ -52,6 +49,7 @@ def generate_stress_analysis(
         "validation": val,
         "context": ctx,
         "manual_prompt_bundle": env.manual_prompt_bundle,
+        "corrective_audit": audit,
     }
 
 
@@ -67,16 +65,14 @@ def generate_critical_review(
     ctx = build_critical_review_context(portfolio, trade_impact=trade_impact, stress_result=stress_result)
     sys_p, usr_p = critical_review_prompts(ctx)
 
-    if manual_raw_response is not None:
-        env = ingest_manual_protocol_response(manual_raw_response)
-    else:
-        env = call_genai_chat(sys_p, usr_p, model=model, transport_fn=transport_fn)
-
-    val = validate_ai_response(
+    env, val, audit = run_with_bounded_correction(
         "critical_review",
-        env,
+        sys_p,
+        usr_p,
         ctx,
-        active_portfolio_signature=ctx["portfolio_signature"],
+        model,
+        manual_raw_response,
+        transport_fn,
     )
     return {
         "task_type": "critical_review",
@@ -85,4 +81,5 @@ def generate_critical_review(
         "validation": val,
         "context": ctx,
         "manual_prompt_bundle": env.manual_prompt_bundle,
+        "corrective_audit": audit,
     }

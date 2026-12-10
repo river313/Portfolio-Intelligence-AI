@@ -153,17 +153,28 @@ def evaluate_mandate(
         f"Positions redeemable within {c.liquidity_window_days} business days.",
     )
 
-    # 6. Direct Single Corporate Issuer Concentration (individual stocks)
-    max_iss = analytics["max_direct_issuer_pct"]
-    iss_ok = max_iss <= (c.max_single_issuer_pct + 1e-4)
-    total_val = analytics.get("total_value", portfolio.total_value)
+    # 6. Direct Single Corporate Issuer Concentration (individual stocks — unrounded precision!)
+    total_val = portfolio.total_value if portfolio.total_value > 0 else analytics.get("total_value", 0.0)
+    exact_issuer_usd: Dict[str, float] = {}
+    for h in portfolio.holdings:
+        if not h.exempt_from_issuer_limit:
+            exact_issuer_usd[h.issuer] = exact_issuer_usd.get(h.issuer, 0.0) + h.market_value
+    exact_issuer_pct = {iss: (val / total_val) * 100.0 for iss, val in exact_issuer_usd.items()} if total_val > 0 else {}
+    max_iss_exact = max(exact_issuer_pct.values(), default=0.0)
+    max_iss = max_iss_exact
+    iss_ok = max_iss_exact <= (c.max_single_issuer_pct + 1e-6)
     max_iss_dollars = (c.max_single_issuer_pct / 100.0) * total_val
-    issuer_breaches = [
-        f"{p['issuer']} [{p['ticker']}] ({p['weight_pct']:.2f}% > {c.max_single_issuer_pct:.2f}%, excess ${max(0.0, p['market_value'] - max_iss_dollars):,.2f})"
-        for p in analytics.get("positions", [])
-        if not p.get("exempt_from_issuer_limit", False)
-        and analytics["direct_issuer_exposure_pct"].get(p["issuer"], 0.0) > (c.max_single_issuer_pct + 1e-4)
-    ]
+    issuer_breaches = []
+    for p in analytics.get("positions", []):
+        if not p.get("exempt_from_issuer_limit", False):
+            ex_pct = exact_issuer_pct.get(p["issuer"], 0.0)
+            if ex_pct > (c.max_single_issuer_pct + 1e-6):
+                raw_excess = max(0.0, exact_issuer_usd.get(p["issuer"], p["market_value"]) - max_iss_dollars)
+                pct_str = f"{ex_pct:.4f}%" if ex_pct < (c.max_single_issuer_pct + 0.01) else f"{ex_pct:.2f}%"
+                issuer_breaches.append(
+                    f"{p['issuer']} [{p['ticker']}] ({pct_str} > {c.max_single_issuer_pct:.2f}%, excess ${raw_excess:,.2f})"
+                )
+    actual_iss_str = f"{max_iss_exact:.4f}%" if (not iss_ok and max_iss_exact < (c.max_single_issuer_pct + 0.01)) else f"{max_iss_exact:.2f}%"
     iss_detail = (
         f"Breaching direct issuer(s): {'; '.join(issuer_breaches)}."
         if issuer_breaches
@@ -174,7 +185,7 @@ def evaluate_mandate(
         "Direct Single-Issuer / Single-Stock Ceiling",
         "MANDATORY",
         "PASS" if iss_ok else "FAIL",
-        f"{max_iss:.2f}%",
+        actual_iss_str,
         f"<= {c.max_single_issuer_pct:.2f}%",
         iss_detail,
     )
