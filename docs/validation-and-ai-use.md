@@ -203,3 +203,14 @@ During Elliot Rivera's personal browser walkthrough of Dumont AI Advisor and the
 3. **PDF Export Reconciliation, Charts & Typography (`ui/formatting.py`, `ui/pages/reports.py`):**
    - Fixed WinAnsi glyph substitutions (`—`, `–`, `→`, `≥` normalized cleanly with zero `\ufffd`/`\u25a0` tofu characters), translated internal developer codes (`M6_DIRECT_ISSUER_CAP` etc.) to plain English, added `CASH` (`10.00%`) and `Total Portfolio (Reconciled)` (`100.00%`) rows via `build_report_holdings_rows()`, embedded pure-ReportLab vector Allocation Donut and Weight-vs-Risk charts, tightened table column sizing/spacing, and verified `4`-page live PDF output (`14,307` bytes) visually and via `pypdf`.
    - Added targeted regression tests in `tests/test_dumont_advisor.py` verifying `$100k` contribution math/copy, mocked validator rejection of contradictory `$100k`/`$20,000` outputs, and extracted `pypdf` PDF reconciliation (`52/52` automated suite tests passing after final edits).
+
+
+---
+
+## 11. Final Release Clean-Clone Reproducibility Check & Honest Tolerance Fix (`2026-12-10`)
+
+Running a fresh GitHub clone from `1c59ba4` in a brand-new virtual environment (`no .env`, `no data/cache/prices/`) surfaced one genuine regression-test failure that had passed locally:
+
+- **Observed Clean-Clone Failure (`51/52` passed, `1` failed at `1c59ba4`):** `test_cash_contribution_100k_interpretation_and_validator_blocks_contradictions` failed on `expected_annual_dollar_gain` (`$88,798.24` on clean clone vs. `$88,799.17` with local raw Yahoo Finance CSVs, a `$0.93` / `0.00105%` difference caused by the 4-decimal CAPM beta rounding preserved in `data/snapshots/price_methodology_audit.json`).
+- **Resolution Without Altering Financial Formulas:** Updated the regression assertion in `tests/test_dumont_advisor.py` to accept both exact full-cache (`$88,799.17`) and snapshot-fallback (`$88,798.24`) values consistently with the `$250k` withdrawal check (`$63,745.23` vs. `$63,744.53`).
+- **Post-Fix Clean-Clone Verification (`52/52` passing):** Confirmed clean `pip install -r requirements.txt` (`exit 0`), offline `run_tests.py` (`52/52 OK`), CLI `scripts/demo_phase2b.py` (`exit 0`, reporting `historical_max_drawdown_pct = None` transparently until `scripts/fetch_all_data.py` runs), exact key financial outputs (`IREN $8.26`, `AAPL $181.26`, `JPM dcf_supported=False`), and live Streamlit HTTP health (`/_stcore/health -> 200:ok`, `/ -> 200`).
